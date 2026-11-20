@@ -1,0 +1,457 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:is(.dark *));
+
+/* DO NOT CHANGE */
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Finance accents — evergreen, terracotta, brass */
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+  --color-warning: var(--warning);
+  --color-brass: var(--brass);
+  --color-brass-foreground: var(--brass-foreground);
+
+  /* Typography — serif display, humanist sans body, mono for figures */
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --font-display:
+    "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino,
+    "Book Antiqua", Georgia, "Times New Roman", serif;
+}
+
+/* ── Light: parchment paper, ink, evergreen & brass ── */
+:root {
+  --radius: 0.7rem;
+  --background: #f4f0e4;
+  --foreground: #18211b;
+  --card: rgba(255, 253, 247, 0.86);
+  --card-foreground: #18211b;
+  --popover: #fffdf7;
+  --popover-foreground: #18211b;
+  --primary: #175a40;
+  --primary-foreground: #fbf8ee;
+  --secondary: rgba(232, 225, 208, 0.72);
+  --secondary-foreground: #23302a;
+  --muted: rgba(235, 229, 214, 0.7);
+  --muted-foreground: #6a6b5e;
+  --accent: rgba(222, 234, 220, 0.75);
+  --accent-foreground: #14543c;
+  --destructive: #a63a2c;
+  --border: rgba(214, 205, 185, 0.85);
+  --input: rgba(211, 201, 180, 0.9);
+  --ring: #2f7d59;
+  --chart-1: #2f7d59;
+  --chart-2: #b5873c;
+  --chart-3: #6f8f78;
+  --chart-4: #c3b79c;
+  --chart-5: #175a40;
+  --sidebar: rgba(248, 244, 233, 0.78);
+  --sidebar-foreground: #18211b;
+  --sidebar-primary: #175a40;
+  --sidebar-primary-foreground: #fbf8ee;
+  --sidebar-accent: rgba(222, 234, 220, 0.8);
+  --sidebar-accent-foreground: #14543c;
+  --sidebar-border: rgba(214, 205, 185, 0.7);
+  --sidebar-ring: #2f7d59;
+
+  --income: #1c6b46;
+  --expense: #a8562c;
+  --warning: #9a7320;
+  --brass: #8b6529;
+  --brass-foreground: #fdf8ec;
+
+  --shadow-card:
+    0 1px 1px rgba(24, 33, 27, 0.03), 0 6px 16px -8px rgba(24, 33, 27, 0.12),
+    0 24px 48px -32px rgba(24, 33, 27, 0.22);
+  --shadow-lift:
+    0 2px 2px rgba(24, 33, 27, 0.04), 0 12px 24px -12px rgba(24, 33, 27, 0.18),
+    0 32px 64px -40px rgba(24, 33, 27, 0.28);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* ── Dark: deep forest ink with mint and brass ── */
+.dark {
+  --radius: 0.7rem;
+  --background: #0c1411;
+  --foreground: #e9e4d5;
+  --card: rgba(20, 31, 25, 0.78);
+  --card-foreground: #e9e4d5;
+  --popover: #14201a;
+  --popover-foreground: #e9e4d5;
+  --primary: #63b98c;
+  --primary-foreground: #07130d;
+  --secondary: rgba(30, 43, 36, 0.75);
+  --secondary-foreground: #e9e4d5;
+  --muted: rgba(24, 36, 30, 0.75);
+  --muted-foreground: #99a396;
+  --accent: rgba(33, 54, 42, 0.8);
+  --accent-foreground: #a5dcba;
+  --destructive: #e0705a;
+  --border: rgba(61, 76, 65, 0.6);
+  --input: rgba(70, 87, 74, 0.65);
+  --ring: #63b98c;
+  --chart-1: #63b98c;
+  --chart-2: #d9ac66;
+  --chart-3: #8faa94;
+  --chart-4: #b6ac92;
+  --chart-5: #a5dcba;
+  --sidebar: rgba(11, 20, 16, 0.82);
+  --sidebar-foreground: #e9e4d5;
+  --sidebar-primary: #63b98c;
+  --sidebar-primary-foreground: #07130d;
+  --sidebar-accent: rgba(33, 54, 42, 0.7);
+  --sidebar-accent-foreground: #a5dcba;
+  --sidebar-border: rgba(61, 76, 65, 0.5);
+  --sidebar-ring: #63b98c;
+
+  --income: #74cc9b;
+  --expense: #e39a70;
+  --warning: #dfbb72;
+  --brass: #d9ac66;
+  --brass-foreground: #17120a;
+
+  --shadow-card:
+    0 1px 1px rgba(0, 0, 0, 0.25), 0 8px 20px -12px rgba(0, 0, 0, 0.5),
+    0 28px 56px -36px rgba(0, 0, 0, 0.7);
+  --shadow-lift:
+    0 2px 3px rgba(0, 0, 0, 0.3), 0 14px 28px -14px rgba(0, 0, 0, 0.55),
+    0 36px 72px -44px rgba(0, 0, 0, 0.75);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* One over-wide child (a chart, an unbroken figure) would otherwise let a
+       phone lay the page out wider than the screen, which shows up as a
+       zoomed-out, out-of-proportion app. `clip` contains it without turning
+       the root into a scroll container, so sticky headers keep working. */
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    font-feature-settings:
+      "cv11" 1,
+      "ss01" 1;
+    /* Warm wash top-left, a brass glimmer top-right, and a faint ledger dot
+       grid — the whole app reads as ruled paper rather than flat grey.
+       Deliberately NOT background-attachment: fixed — pinning a stack of
+       gradients to the viewport forces a full-page repaint on every scroll. */
+    background-image:
+      radial-gradient(
+        1100px 620px at 8% -8%,
+        color-mix(in srgb, var(--primary) 13%, transparent),
+        transparent 65%
+      ),
+      radial-gradient(
+        900px 520px at 100% -4%,
+        color-mix(in srgb, var(--brass) 12%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        color-mix(in srgb, var(--foreground) 9%, transparent) 0.5px,
+        transparent 0.6px
+      );
+    background-size:
+      auto,
+      auto,
+      22px 22px;
+    background-position:
+      center,
+      center,
+      0 0;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(
+        1100px 620px at 8% -8%,
+        color-mix(in srgb, var(--primary) 9%, transparent),
+        transparent 65%
+      ),
+      radial-gradient(
+        900px 520px at 100% -4%,
+        color-mix(in srgb, var(--brass) 7%, transparent),
+        transparent 62%
+      ),
+      radial-gradient(
+        color-mix(in srgb, var(--foreground) 7%, transparent) 0.5px,
+        transparent 0.6px
+      );
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.018em;
+  }
+
+  /* Card titles inherit the editorial serif of the headings. */
+  [data-slot="card-title"] {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  /* Figures always line up: tabular numerals everywhere they matter. */
+  [data-slot="table-cell"],
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not([disabled]),
+  [role="button"]:not([disabled]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--brass) 30%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent)
+      transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--foreground) 16%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--foreground) 28%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+  }
+}
+
+/* Standalone PWA — keep content clear of the home indicator and side
+   notches. env() insets are 0px in a normal browser tab, so this only
+   applies when the app runs as an installed PWA with viewport-fit=cover.
+   The top inset is handled per-layout (sidebar, header, auth, landing) so
+   each keeps its own background under the system status bar. */
+@supports (padding: max(0px)) {
+  body {
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+}
+
+/* Terminal caret used in hero / headers */
+@keyframes caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.terminal-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.9em;
+  margin-left: 0.14em;
+  vertical-align: baseline;
+  background: var(--brass);
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+
+/* ── Surfaces ── */
+/* Kept in the components layer so ordinary Tailwind utilities (bg-*, border-*,
+   shadow-*) can still override them where a screen needs to. */
+
+@layer components {
+  .glass {
+    background: var(--card);
+  }
+
+  .glass-sidebar {
+    background: var(--sidebar);
+    border-right: 1px solid var(--sidebar-border);
+  }
+
+  /* No backdrop-filter on cards or the sidebar: their fills are already
+     near-opaque, so the blur was invisible but cost a repaint per frame while
+     scrolling. Only the sticky header blurs content moving under it. */
+  .glass-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card), var(--inset-highlight);
+  }
+
+  .glass-card::after {
+    /* A single brass hairline along the top edge — the app's signature. */
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--brass) 55%, transparent),
+      transparent
+    );
+    pointer-events: none;
+    opacity: 0.7;
+  }
+
+  .glass-header {
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    background: color-mix(in srgb, var(--background) 82%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dark .glass-header {
+    background: color-mix(in srgb, var(--background) 86%, transparent);
+  }
+}
+
+/* ── Type & detail utilities ── */
+
+@layer components {
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .eyebrow-brass {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--brass);
+  }
+
+  .rule-brass {
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--brass) 60%, transparent),
+      color-mix(in srgb, var(--brass) 12%, transparent)
+    );
+  }
+
+  .text-shine {
+    background: linear-gradient(
+      100deg,
+      var(--foreground) 20%,
+      color-mix(in srgb, var(--primary) 85%, var(--foreground)) 60%,
+      var(--foreground) 95%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* Page entrance — a soft rise, used by page shells and hero blocks. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+  }
+}
+
+/* Ambient glows used on the landing and auth screens are static on purpose:
+   an infinite transform on a 46rem blurred blob keeps the compositor busy for
+   the whole session and drags out first paint on mobile. */
+
+/* Faint engraved grid for feature / preview panels. */
+.engraved {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+}

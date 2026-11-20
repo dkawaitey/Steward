@@ -1,0 +1,28 @@
+{
+  "name": "Steward — Gethsemane Youth Ministry Finance",
+  "short_name": "Steward",
+  "description": "Offline-first financial records for Gethsemane Youth Ministry — income, expenses and the complete ledger.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f4f0e4",
+  "theme_color": "#f4f0e4",
+  "orientation": "any",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

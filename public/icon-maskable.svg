@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full background (covers the outer 10% safe zone) -->
+  <rect width="512" height="512" fill="#66BB6A"/>
+  <!-- Logo centered in the inner 80% safe zone (41.6 to 470.4) -->
+  <g transform="translate(106, 106) scale(0.58)">
+    <path d="M150 176 L286 256 L150 336" stroke="#ffffff" stroke-width="44" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="310" y="300" width="84" height="44" rx="10" fill="#ffffff"/>
+  </g>
+</svg>

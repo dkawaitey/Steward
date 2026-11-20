@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <!-- viewport-fit=cover lets the standalone PWA lay out against the device
+       safe areas; content is padded with env(safe-area-inset-*) so it stays
+       below the notch/status bar instead of hiding behind it. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f0e4" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Steward" />
+  <meta
+    name="description"
+    content="Steward — offline-first financial management for Gethsemane Youth Ministry. Record income and expenses, keep a complete ledger, and stay transparent."
+  />
+  <title>Steward</title>
+  <!-- First paint while the bundle downloads: inline so it costs no extra
+       request. Removed by main.tsx once React has committed its first frame. -->
+  <style>
+    #boot-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: #f4f0e4;
+      color: #175a40;
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    }
+    html.dark #boot-splash {
+      background: #0c1411;
+      color: #d9ac66;
+    }
+    #boot-splash .mark {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #boot-splash .ring {
+      display: flex;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      opacity: 0.7;
+    }
+    #boot-splash .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: currentColor;
+      animation: boot-pulse 1.2s ease-in-out infinite;
+    }
+    #boot-splash .word {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+    #boot-splash .hint {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      opacity: 0.55;
+    }
+    @keyframes boot-pulse {
+      0%,
+      100% {
+        opacity: 0.25;
+        transform: scale(0.8);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #boot-splash .dot {
+        animation: none;
+      }
+    }
+  </style>
+  <script>
+    // Apply the saved (or system) theme before first paint so the app never
+    // flashes light when the user prefers dark.
+    (function () {
+      try {
+        var t = localStorage.getItem("steward-theme");
+        var dark =
+          t === "dark" ||
+          (t !== "light" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("dark");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#0c1411" : "#f4f0e4");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <div id="boot-splash" aria-hidden="true">
+    <div class="mark">
+      <span class="ring"><span class="dot"></span></span>
+      <span class="word">Steward</span>
+    </div>
+    <span class="hint">opening ledger…</span>
+  </div>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
+</html>

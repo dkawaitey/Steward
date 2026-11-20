@@ -1,0 +1,255 @@
+import { format } from "date-fns";
+import { FileClock } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import { ExportButtons } from "@/components/export-buttons";
+import { PageLoading } from "@/components/page-loading";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useCollection } from "@/hooks/use-collection";
+import { type AuditEntry } from "@/lib/db";
+import { exportCsv, exportPdf } from "@/lib/export";
+
+const MODULES = [
+  "members",
+  "dues",
+  "submissions",
+  "dues-settings",
+  "treasury",
+  "budget",
+  "receipts",
+  "recycle-bin",
+  "user-management",
+  "notifications",
+];
+
+export default function AuditLogPage() {
+  const { records: audit, loaded } = useCollection<AuditEntry>("audit");
+  const [moduleFilter, setModuleFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(50);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return audit
+      .filter(
+        (e) =>
+          (moduleFilter === "all" || e.module === moduleFilter) &&
+          (!q ||
+            `${e.actorName} ${e.action} ${e.module} ${e.recordId ?? ""} ${e.reason ?? ""}`
+              .toLowerCase()
+              .includes(q)),
+      )
+      .sort((a, b) => b.timestamp - a.timestamp);
+  }, [audit, moduleFilter, query]);
+
+  const exportDate = new Date().toISOString().slice(0, 10);
+  const exportColumns = [
+    "Date / time",
+    "User",
+    "Action",
+    "Module",
+    "Record",
+    "Reason",
+  ];
+  const exportRows = (list: AuditEntry[]) =>
+    list.map((e) => [
+      format(new Date(e.timestamp), "yyyy-MM-dd HH:mm:ss"),
+      e.actorName,
+      e.action,
+      e.module,
+      e.recordId ?? "",
+      e.reason ?? "",
+    ]);
+
+  const handleCsv = () => {
+    exportCsv(
+      `steward-audit-log-${exportDate}.csv`,
+      exportColumns,
+      exportRows(filtered),
+    );
+    toast.success("Audit log exported as CSV");
+  };
+
+  const handlePdf = () => {
+    exportPdf({
+      filename: `steward-audit-log-${exportDate}.pdf`,
+      title: "Audit log",
+      subtitle: `${filtered.length} events${moduleFilter === "all" ? "" : ` · ${moduleFilter}`}`,
+      columns: exportColumns,
+      rows: exportRows(filtered),
+    });
+    toast.success("Audit log exported as PDF");
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">Audit Log</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <ExportButtons onCsv={handleCsv} onPdf={handlePdf} />
+        </div>
+      </div>
+
+      <Card className="shadow-none">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
+              ▸
+            </span>
+            <Input
+              type="search"
+              placeholder="Search actor, action, reason…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="pl-8 font-mono text-sm"
+            />
+          </div>
+          <Select value={moduleFilter} onValueChange={setModuleFilter}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Module" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All modules</SelectItem>
+              {MODULES.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold tracking-tight">
+            {filtered.length} events
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!loaded ? (
+            <PageLoading />
+          ) : filtered.length === 0 ? (
+            <Empty className="py-12">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FileClock className="size-5" />
+                </EmptyMedia>
+                <EmptyTitle className="font-mono text-sm uppercase tracking-wide">
+                  No audit events
+                </EmptyTitle>
+                <EmptyDescription>
+                  Actions like member changes, payment corrections and
+                  submission reviews will appear here.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Date / time
+                  </TableHead>
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    User
+                  </TableHead>
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Action
+                  </TableHead>
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Module
+                  </TableHead>
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Record
+                  </TableHead>
+                  <TableHead className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Reason
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.slice(0, limit).map((e) => (
+                  <TableRow key={e.id}>
+                    <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+                      {format(new Date(e.timestamp), "dd MMM yyyy · HH:mm:ss")}
+                    </TableCell>
+                    <TableCell className="font-medium">{e.actorName}</TableCell>
+                    <TableCell className="max-w-[260px]">
+                      <span className="text-sm">{e.action}</span>
+                      {e.previous && e.next && (
+                        <p className="mt-0.5 break-words font-mono text-[10px] text-muted-foreground">
+                          {e.previous} → {e.next}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className="font-mono text-[10px] uppercase text-muted-foreground"
+                      >
+                        {e.module}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-[10px] text-muted-foreground">
+                      {e.recordId ? e.recordId.slice(0, 8) : "—"}
+                    </TableCell>
+                    <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
+                      {e.reason ?? "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {filtered.length > limit && (
+        <div className="flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setLimit((l) => l + 50)}
+          >
+            Load more
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

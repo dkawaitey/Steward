@@ -1,0 +1,91 @@
+import { useMemo } from "react";
+import { useAuth } from "./use-auth";
+import { useFirstAdmin, useMembers } from "./use-members";
+import { buildPermissions, scopeLabel, type Permissions } from "@/lib/roles";
+import type { Member } from "@/lib/db";
+
+export interface SessionPermissions extends Permissions {
+  /** The member record explicitly linked to the signed-in account, if any. */
+  linkedMember: Member | null;
+  /** Always false — roles are derived only through explicit Admin linking. */
+  needsLink: boolean;
+  identityName: string;
+  identityEmail: string | null;
+  scopeLabel: string;
+}
+
+/**
+ * The signed-in user's effective permissions.
+ *
+ * Access is granted only through an explicit Administrator action: the Admin
+ * links a login account to a member record (member.accountLinkedEmail), and
+ * that member's ministry position and class define the role and scope. There
+ * is no automatic matching by email and nothing is inferred from the member
+ * directory on its own.
+ *
+ * One exception: the very first account to log in is the initial
+ * Administrator (claimed in Convex, cached locally) — it has full access
+ * before any member record exists. Once that account is linked to a member
+ * record, the record becomes authoritative, exactly like every other account.
+ */
+export function usePermissions(): SessionPermissions {
+  const { user } = useAuth();
+  const members = useMembers();
+  const firstAdmin = useFirstAdmin();
+  const identityEmail = user?.email ?? null;
+  const identityName = (user?.name ?? "").trim();
+
+  const linkedMember = useMemo(() => {
+    if (!user) return null;
+    const email = identityEmail?.trim().toLowerCase();
+    if (!email) return null;
+    return (
+      members.find((m) => {
+        // Older records can arrive without the field, so compare by type — a
+        // bare `!== null` check would let `undefined` through to `.trim()`.
+        const linked = m.accountLinkedEmail;
+        return (
+          typeof linked === "string" &&
+          linked.trim().toLowerCase() === email
+        );
+      }) ?? null
+    );
+  }, [members, user, identityEmail]);
+
+  const isFirstAdmin =
+    !linkedMember &&
+    identityEmail !== null &&
+    firstAdmin !== null &&
+    typeof firstAdmin.email === "string" &&
+    firstAdmin.email.toLowerCase() === identityEmail.trim().toLowerCase();
+
+  const position = linkedMember
+    ? linkedMember.leadershipPosition
+    : isFirstAdmin
+      ? "Administrator"
+      : undefined;
+  const className = linkedMember?.className;
+
+  const perms = buildPermissions(
+    position,
+    className,
+    linkedMember?.alsoClassLeader ?? false,
+  );
+
+  return {
+    ...perms,
+    linkedMember,
+    needsLink: false,
+    identityName: identityName || identityEmail || "Staff",
+    identityEmail,
+    scopeLabel: linkedMember
+      ? scopeLabel(
+          linkedMember.leadershipPosition,
+          linkedMember.className,
+          linkedMember.alsoClassLeader,
+        )
+      : isFirstAdmin
+        ? "All classes"
+        : "No access",
+  };
+}
