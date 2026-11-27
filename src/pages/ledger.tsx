@@ -145,7 +145,7 @@ export default function LedgerPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input

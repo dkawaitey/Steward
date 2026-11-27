@@ -1,11 +1,9 @@
-import { format } from "date-fns";
 import { Loader2, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/lib/error-messages";
 
 import { api } from "@/convex/_generated/api";
-import { PageLoading } from "@/components/page-loading";
 import { convex } from "@/lib/convex-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -254,8 +252,8 @@ export default function DuesSettingsPage() {
                         {(h.newAmount / 100).toFixed(2)}
                       </TableCell>
                       <TableCell className="text-xs">{h.changedBy}</TableCell>
-                      <TableCell className="max-w-[160px] truncate text-xs text-muted-foreground">
-                        {h.reason}
+                      <TableCell className="max-w-[160px] text-xs text-muted-foreground">
+                        <div className="truncate">{h.reason}</div>
                       </TableCell>
                     </TableRow>
                   ))}

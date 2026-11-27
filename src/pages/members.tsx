@@ -293,7 +293,7 @@ export default function MembersPage() {
 
       {(isOrgRole || !isClassLeader) && (
         <Card className="shadow-none">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
             <div className="relative flex-1">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
                 ▸
@@ -308,7 +308,7 @@ export default function MembersPage() {
             </div>
             {isOrgRole ? (
               <Select value={classFilter} onValueChange={setClassFilter}>
-                <SelectTrigger className="w-44">
+                <SelectTrigger className="w-full sm:w-44">
                   <SelectValue placeholder="Class" />
                 </SelectTrigger>
                 <SelectContent>
@@ -321,7 +321,7 @@ export default function MembersPage() {
                 </SelectContent>
               </Select>
             ) : (
-              <div className="flex h-9 w-44 items-center rounded-md border px-3 text-sm font-medium">
+              <div className="flex h-9 w-full items-center rounded-md border px-3 text-sm font-medium sm:w-44">
                 {classFilter} Class
               </div>
             )}
@@ -335,7 +335,7 @@ export default function MembersPage() {
             Member directory
           </CardTitle>
         </CardHeader>
-        <CardContent className="p-4">
+        <CardContent className="p-4 sm:px-6">
           {members.length === 0 ? (
             <Empty className="py-12">
               <EmptyHeader>

@@ -400,7 +400,7 @@ function ReminderDialog({
 
   return (
     <Dialog open={!!className} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-mono">
             Send dues reminder · {className} Class
@@ -605,9 +605,9 @@ export default function SubmissionsPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
           <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-44 font-mono text-xs">
+            <SelectTrigger className="w-full font-mono text-xs sm:w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -621,7 +621,7 @@ export default function SubmissionsPage() {
           </Select>
           {(isOrgRole || !isClassLeader) && (
             <Select value={classFilter} onValueChange={setClassFilter}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-full sm:w-40">
                 <SelectValue placeholder="Class" />
               </SelectTrigger>
               <SelectContent>
@@ -635,7 +635,7 @@ export default function SubmissionsPage() {
             </Select>
           )}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-44">
+            <SelectTrigger className="w-full sm:w-44">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>

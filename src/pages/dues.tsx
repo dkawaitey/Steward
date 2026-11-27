@@ -1,10 +1,9 @@
 import { format } from "date-fns";
-import { BellRing, BadgeDollarSign, Loader2, Plus, Send, Users } from "lucide-react";
+import { BellRing, BadgeDollarSign, Plus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import { api } from "@/convex/_generated/api";
 import { DuesPaymentForm } from "@/components/dues-payment-form";
 import { DuesReminderDialog } from "@/components/dues-reminder-dialog";
 import { ExportButtons } from "@/components/export-buttons";
@@ -21,8 +20,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -70,7 +67,6 @@ import {
   shiftPeriod,
   type DuesStatus,
 } from "@/lib/dues";
-import { convex } from "@/lib/convex-client";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { cn } from "@/lib/utils";
 
@@ -454,14 +450,6 @@ export default function DuesPage() {
                   ) : (
                     classRows.map((c) => {
                       const pct = c.percentage;
-                      const status =
-                        pct === 100
-                          ? "Complete"
-                          : pct >= 75
-                            ? "On track"
-                            : pct > 0
-                              ? "Behind"
-                              : "Not started";
                       return (
                         <TableRow key={c.className}>
                           <TableCell className="font-medium">
@@ -512,7 +500,7 @@ export default function DuesPage() {
 
         <TabsContent value="members" className="mt-4">
           <Card className="shadow-none">
-            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
               <div className="relative flex-1">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
                   ▸

@@ -257,7 +257,7 @@ export default function ReceiptsPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
           <div className="relative flex-1">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
               ▸
@@ -271,7 +271,7 @@ export default function ReceiptsPage() {
             />
           </div>
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-44">
+            <SelectTrigger className="w-full sm:w-44">
               <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
@@ -394,7 +394,7 @@ export default function ReceiptsPage() {
       </Tabs>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
           <div className="flex-1">
             <Label className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               Verify a receipt by code
@@ -844,7 +844,7 @@ function GenerateReceiptDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-mono">Generate receipt</DialogTitle>
         </DialogHeader>

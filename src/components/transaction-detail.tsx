@@ -129,7 +129,7 @@ export function TransactionDetail({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader className="pr-8">
           <div className="flex items-center gap-2">
             <Badge

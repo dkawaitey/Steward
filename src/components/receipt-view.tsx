@@ -229,7 +229,7 @@ export function ReceiptView({
 
   return (
     <Dialog open={!!receipt} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-mono">Official receipt</DialogTitle>
         </DialogHeader>

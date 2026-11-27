@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/card";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -68,10 +67,8 @@ import {
   type AuditEntry,
   type Budget,
   type DuesPayment,
-  type Member,
   type Receipt,
   type Submission,
-  type Transaction,
 } from "@/lib/db";
 
 type BinItem = {
@@ -282,7 +279,7 @@ export default function RecycleBinPage() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Recycle Bin</h1>
         </div>
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-44">
+          <SelectTrigger className="w-full sm:w-44">
             <SelectValue placeholder="Category" />
           </SelectTrigger>
           <SelectContent>
@@ -357,7 +354,9 @@ export default function RecycleBinPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="max-w-[280px]">
-                      <span className="truncate font-medium">{item.label}</span>
+                      <div className="max-w-[280px] truncate font-medium">
+                        {item.label}
+                      </div>
                       {item.reason && (
                         <p className="truncate text-xs text-muted-foreground">
                           {item.reason}

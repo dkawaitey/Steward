@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { Bug, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { NoAccess } from "@/components/no-access";
 import { PageLoading } from "@/components/page-loading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { useCollection } from "@/hooks/use-collection";
+import { usePermissions } from "@/hooks/use-permissions";
 import { type AuditEntry } from "@/lib/db";
 
 /** `reason` is written as "Context — Detail" followed by an optional stack. */
@@ -43,6 +45,7 @@ function splitReason(reason: string | null | undefined) {
  */
 export default function ErrorLogPage() {
   const { records: audit, loaded } = useCollection<AuditEntry>("audit");
+  const perms = usePermissions();
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(50);
 
@@ -62,6 +65,12 @@ export default function ErrorLogPage() {
 
   const visible = errors.slice(0, limit);
 
+  // The audit feed is only subscribed for roles that may read it. Without this
+  // guard an unauthorised direct visit waits on data that will never arrive.
+  if (!perms.canView("audit-log")) {
+    return <NoAccess page="The Error Log" />;
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -74,7 +83,7 @@ export default function ErrorLogPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="p-4">
+        <CardContent className="p-4 sm:px-6">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

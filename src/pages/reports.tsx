@@ -66,11 +66,7 @@ import {
   shiftPeriod,
 } from "@/lib/dues";
 import type { DuesPayment, Receipt } from "@/lib/db";
-import {
-  type Budget,
-  type Member,
-  type Transaction,
-} from "@/lib/db";
+import { type Budget } from "@/lib/db";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { buildPdfBase64 } from "@/lib/pdf";
 import { printHtml } from "@/lib/print";
@@ -565,7 +561,7 @@ export default function ReportsPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:px-6 lg:flex-row lg:items-center">
           <Select value={range} onValueChange={(v) => setRange(v as Range)}>
             <SelectTrigger className="w-40 font-mono text-xs">
               <SelectValue />

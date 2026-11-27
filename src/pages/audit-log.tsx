@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { ExportButtons } from "@/components/export-buttons";
+import { NoAccess } from "@/components/no-access";
 import { PageLoading } from "@/components/page-loading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useCollection } from "@/hooks/use-collection";
+import { usePermissions } from "@/hooks/use-permissions";
 import { type AuditEntry } from "@/lib/db";
 import { exportCsv, exportPdf } from "@/lib/export";
 
@@ -61,6 +63,7 @@ const MODULE_LABELS: Record<string, string> = {
 
 export default function AuditLogPage() {
   const { records: audit, loaded } = useCollection<AuditEntry>("audit");
+  const perms = usePermissions();
   const [moduleFilter, setModuleFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(50);
@@ -118,6 +121,12 @@ export default function AuditLogPage() {
     toast.success("Audit log exported as PDF");
   };
 
+  // The audit feed is only subscribed for roles that may read it, so guard the
+  // page before the loading state can wait on data that will never arrive.
+  if (!perms.canView("audit-log")) {
+    return <NoAccess page="The Audit Log" />;
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -130,7 +139,7 @@ export default function AuditLogPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
           <div className="relative flex-1">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
               ▸
@@ -144,7 +153,7 @@ export default function AuditLogPage() {
             />
           </div>
           <Select value={moduleFilter} onValueChange={setModuleFilter}>
-            <SelectTrigger className="w-44">
+            <SelectTrigger className="w-full sm:w-44">
               <SelectValue placeholder="Module" />
             </SelectTrigger>
             <SelectContent>
@@ -214,7 +223,7 @@ export default function AuditLogPage() {
                       {format(new Date(e.timestamp), "dd MMM yyyy · HH:mm:ss")}
                     </TableCell>
                     <TableCell className="font-medium">{e.actorName}</TableCell>
-                    <TableCell className="max-w-[260px]">
+                    <TableCell className="max-w-[260px] whitespace-normal break-words">
                       <span className="text-sm">{e.action}</span>
                       {e.previous && e.next && (
                         <p className="mt-0.5 break-words font-mono text-[10px] text-muted-foreground">
