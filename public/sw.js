@@ -1,5 +1,5 @@
 /* Steward PWA service worker — network-first, offline fallback + push notifications. */
-const CACHE = "steward-v8";
+const CACHE = "steward-v9";
 const CORE = [
   "/",
   "/index.html",
@@ -51,26 +51,31 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // App shell navigations: serve the cached shell immediately and revalidate
-  // it in the background. Opening the installed app then paints from disk
-  // instead of waiting on the network for the HTML (the difference between an
-  // instant launch and a slow one on a weak connection). A shell that is one
-  // deploy behind is handled by main.tsx's lazyRoute: a missing hashed chunk
-  // triggers a single reload onto the fresh bundle.
+  // App shell navigations: network first, cache only as the offline fallback.
+  // Serving the cached shell first meant an installed app could boot an old
+  // HTML file (and therefore old hashed bundles) for a whole launch after a
+  // deploy, which looks like a fix "not working" on the phone. Online launches
+  // now always get the current shell; offline launches still open from cache.
   if (request.mode === "navigate") {
     event.respondWith(
-      caches.match("/index.html").then((cached) => {
-        const network = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            try {
+              const cache = await caches.open(CACHE);
+              await cache.put("/index.html", copy);
+            } catch {
+              // A failed cache write must never block the live page.
             }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || network;
-      }),
+          }
+          return response;
+        })
+        .catch(() =>
+          caches
+            .match("/index.html")
+            .then((cached) => cached || caches.match("/")),
+        ),
     );
     return;
   }
