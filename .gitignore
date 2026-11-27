@@ -14,8 +14,9 @@ isolate
 .env.*
 !.env.example
 
-# Convex generated code (regenerated with `bun convex dev --once`)
-src/convex/_generated
+# Convex generated code is committed so a clean checkout can type-check and
+# build without a deployment. Regenerate with `bun convex codegen` when the
+# schema or function signatures change.
 
 # Logs
 *.log
@@ -28,3 +29,4 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+/freebuff-sites-build/
