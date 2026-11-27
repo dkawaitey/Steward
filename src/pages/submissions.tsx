@@ -605,7 +605,7 @@ export default function SubmissionsPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-full font-mono text-xs sm:w-44">
               <SelectValue />

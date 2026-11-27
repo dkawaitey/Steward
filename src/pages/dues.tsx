@@ -331,7 +331,7 @@ export default function DuesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-40 font-mono text-xs">
+            <SelectTrigger className="w-full font-mono text-xs sm:w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -500,7 +500,7 @@ export default function DuesPage() {
 
         <TabsContent value="members" className="mt-4">
           <Card className="shadow-none">
-            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
+            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
               <div className="relative flex-1">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
                   ▸
@@ -514,7 +514,7 @@ export default function DuesPage() {
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-full sm:w-40">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -528,7 +528,7 @@ export default function DuesPage() {
               </Select>
               {isOrgRole || !perms.classScope ? (
                 <Select value={classFilter} onValueChange={setClassFilter}>
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger className="w-full sm:w-40">
                     <SelectValue placeholder="Class" />
                   </SelectTrigger>
                   <SelectContent>
@@ -541,7 +541,7 @@ export default function DuesPage() {
                   </SelectContent>
                 </Select>
               ) : (
-                <div className="flex h-9 w-40 items-center rounded-md border px-3 text-sm font-medium">
+                <div className="flex h-9 w-full items-center rounded-md border px-3 text-sm font-medium sm:w-40">
                   {classFilter} Class
                 </div>
               )}

@@ -719,10 +719,10 @@ export default function AppShell() {
             </SheetContent>
           </Sheet>
 
-          <main className="min-w-0 max-w-full flex-1 overflow-x-clip">
+          <main className="min-w-0 flex-1">
             {/* The bottom bar is fixed, so the page reserves its height (plus
                 the home-indicator inset) instead of hiding its last card. */}
-            <div className="mx-auto w-full max-w-6xl min-w-0 px-4 py-7 pb-[calc(5.25rem_+_env(safe-area-inset-bottom))] sm:px-6 lg:py-9 lg:pb-9">
+            <div className="mx-auto w-full max-w-6xl px-4 py-7 pb-[calc(5.25rem_+_env(safe-area-inset-bottom))] sm:px-6 lg:py-9 lg:pb-9">
               {/* The role is derived from the member directory *for this
                   account*, so the body waits for the user document too —
                   otherwise a linked staffer would flash "no access" while it

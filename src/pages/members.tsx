@@ -293,7 +293,7 @@ export default function MembersPage() {
 
       {(isOrgRole || !isClassLeader) && (
         <Card className="shadow-none">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-6">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">
                 ▸
@@ -335,7 +335,7 @@ export default function MembersPage() {
             Member directory
           </CardTitle>
         </CardHeader>
-        <CardContent className="p-4 sm:px-6">
+        <CardContent className="p-4">
           {members.length === 0 ? (
             <Empty className="py-12">
               <EmptyHeader>

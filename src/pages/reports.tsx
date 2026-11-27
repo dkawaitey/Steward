@@ -561,9 +561,9 @@ export default function ReportsPage() {
       </div>
 
       <Card className="shadow-none">
-        <CardContent className="flex flex-col gap-3 p-4 sm:px-6 lg:flex-row lg:items-center">
+        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
           <Select value={range} onValueChange={(v) => setRange(v as Range)}>
-            <SelectTrigger className="w-40 font-mono text-xs">
+            <SelectTrigger className="w-full font-mono text-xs sm:w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -578,7 +578,7 @@ export default function ReportsPage() {
           </span>
           <div className="flex flex-1 flex-wrap gap-3 lg:justify-end">
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger className="w-full sm:w-44">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
@@ -591,7 +591,7 @@ export default function ReportsPage() {
               </SelectContent>
             </Select>
             <Select value={receivedByFilter} onValueChange={setReceivedByFilter}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger className="w-full sm:w-44">
                 <SelectValue placeholder="Received by" />
               </SelectTrigger>
               <SelectContent>
@@ -604,7 +604,7 @@ export default function ReportsPage() {
               </SelectContent>
             </Select>
             <Select value={issuedByFilter} onValueChange={setIssuedByFilter}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger className="w-full sm:w-44">
                 <SelectValue placeholder="Issued by" />
               </SelectTrigger>
               <SelectContent>
@@ -617,7 +617,7 @@ export default function ReportsPage() {
               </SelectContent>
             </Select>
             <Select value={classFilter} onValueChange={setClassFilter}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-full sm:w-40">
                 <SelectValue placeholder="Class" />
               </SelectTrigger>
               <SelectContent>
@@ -775,7 +775,7 @@ export default function ReportsPage() {
         <TabsContent value="dues" className="mt-4">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <Select value={duesPeriod} onValueChange={setDuesPeriod}>
-              <SelectTrigger className="w-44 font-mono text-xs">
+              <SelectTrigger className="w-full font-mono text-xs sm:w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -787,7 +787,7 @@ export default function ReportsPage() {
               </SelectContent>
             </Select>
             <Select value={memberFilter} onValueChange={setMemberFilter}>
-              <SelectTrigger className="w-48">
+              <SelectTrigger className="w-full sm:w-48">
                 <SelectValue placeholder="Member" />
               </SelectTrigger>
               <SelectContent>

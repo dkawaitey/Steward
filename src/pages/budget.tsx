@@ -325,7 +325,7 @@ export default function BudgetPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={periodFilter} onValueChange={setPeriodFilter}>
-            <SelectTrigger className="w-40 font-mono text-xs">
+            <SelectTrigger className="w-full font-mono text-xs sm:w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
