@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 import { useMutation } from "convex/react";
 
 import { api } from "@/convex/_generated/api";
@@ -76,11 +77,7 @@ export function useBootstrapFirstAdmin(): void {
           });
         }
       } catch (error) {
-        console.error("[steward] could not claim first-account status:", error);
-        toast.error("Could not confirm administrator access", {
-          description:
-            error instanceof Error ? error.message : "Unknown error",
-        });
+        toastFailure(error, "Confirming administrator access");
       } finally {
         setDone(true);
       }

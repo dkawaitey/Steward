@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { syncPushSubscription, usePushNotifications } from "@/lib/push";
+import { showErrorNotice, toastFailure } from "@/lib/error-messages";
 
 /**
  * Notifications — personal, not administrative.
@@ -80,7 +81,8 @@ export default function NotificationsPage() {
       } else if (result === "unsupported") {
         toast.error("Not supported in this browser");
       } else {
-        toast.error("Could not update notifications");
+        // The reason (transport, subscription) is already in the Error Log.
+        showErrorNotice();
       }
     });
   };
@@ -99,10 +101,7 @@ export default function NotificationsPage() {
       });
     } catch (error) {
       setEvents(previous);
-      toast.error("Could not save notification settings", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving notification settings");
     } finally {
       setSavingId(null);
     }

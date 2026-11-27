@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { History, RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { PageLoading } from "@/components/page-loading";
 import { Badge } from "@/components/ui/badge";
@@ -233,7 +234,7 @@ export default function RecycleBinPage() {
         description: `${item.label} is back in its original module.`,
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not restore");
+      toastFailure(error, "Restoring a recycled record");
     }
   };
 
@@ -266,7 +267,7 @@ export default function RecycleBinPage() {
       });
       setPurgeTarget(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete");
+      toastFailure(error, "Permanently deleting a recycled record");
     }
   };
 

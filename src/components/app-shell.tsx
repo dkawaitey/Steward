@@ -3,6 +3,7 @@ import {
   ArrowUpFromLine,
   BellRing,
   BookOpenText,
+  Bug,
   ChartPie,
   LayoutDashboard,
   LogOut,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { DataBridge } from "@/components/data-bridge";
 import { Logo } from "@/components/Logo";
@@ -157,6 +158,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         icon: ShieldAlert,
         module: "audit-log",
       },
+      {
+        to: "/dashboard/error-log",
+        label: "Error Log",
+        icon: Bug,
+        module: "audit-log",
+      },
     ],
   },
   {
@@ -193,6 +200,7 @@ const TITLES: Record<string, string> = {
   "/dashboard/reports": "Reports & Analytics",
   "/dashboard/recycle-bin": "Recycle Bin",
   "/dashboard/audit-log": "Audit Log",
+  "/dashboard/error-log": "Error Log",
   "/dashboard/notifications": "Notifications",
   "/dashboard/dues-settings": "Dues Settings",
   "/dashboard/settings": "Admin & Settings",
@@ -545,8 +553,7 @@ export default function AppShell() {
       await signOut();
       navigate("/");
     } catch (error) {
-      console.error("Sign out error:", error);
-      toast.error("Could not sign out");
+      toastFailure(error, "Signing out");
     }
   };
 

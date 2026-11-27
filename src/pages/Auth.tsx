@@ -15,6 +15,7 @@ import {
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/hooks/use-auth";
+import { errorNoticeText, logFailure } from "@/lib/error-messages";
 import {
   ArrowLeft,
   ArrowRight,
@@ -76,12 +77,8 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
       setStep({ email: formData.get("email") as string });
       setIsLoading(false);
     } catch (error) {
-      console.error("Email sign-in error:", error);
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Failed to send verification code. Please try again.",
-      );
+      logFailure("Sign-in: sending the verification code", error);
+      setError(errorNoticeText());
       setIsLoading(false);
     }
   };
@@ -96,8 +93,9 @@ function Auth({ redirectAfterAuth }: AuthProps = {}) {
 
       navigate(redirect);
     } catch (error) {
-      console.error("OTP verification error:", error);
+      logFailure("Sign-in: verifying the code", error);
 
+      // Guidance the user can act on — not the backend's reason.
       setError("The verification code you entered is incorrect.");
       setIsLoading(false);
 

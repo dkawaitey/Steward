@@ -12,6 +12,7 @@
 
 import { api } from "@/convex/_generated/api";
 import { convex } from "./convex-client";
+import { logFailure } from "./error-messages";
 import type {
   AppSettings,
   AuditEntry,
@@ -152,7 +153,12 @@ async function readLegacySnapshot(): Promise<LegacySnapshot | null> {
 async function uploadBlob(blob: Blob): Promise<string> {
   const uploadUrl = await convex.mutation(api.data.generateUploadUrl, {});
   const res = await fetch(uploadUrl, { method: "POST", body: blob });
-  if (!res.ok) throw new Error("Could not upload receipt attachment");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(
+      `Receipt upload failed (HTTP ${res.status})${body ? `: ${body.slice(0, 200)}` : ""}`,
+    );
+  }
   const { storageId } = (await res.json()) as { storageId: string };
   return storageId;
 }
@@ -272,6 +278,6 @@ export async function migrateLegacyData(): Promise<void> {
 
     if (typeof localStorage !== "undefined") localStorage.setItem(MIGRATION_FLAG, "1");
   } catch (error) {
-    console.error("[steward] legacy migration failed:", error);
+    logFailure("Migrating legacy on-device data", error);
   }
 }

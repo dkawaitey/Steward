@@ -1,6 +1,7 @@
 import { BellRing, Loader2, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { api } from "@/convex/_generated/api";
 import { Badge } from "@/components/ui/badge";
@@ -22,15 +23,6 @@ interface OwingMember {
   member: Member;
   due: number;
   paid: number;
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error && typeof error === "object" && "data" in error) {
-    // ConvexError stores the message in .data
-    return String((error as { data: unknown }).data);
-  }
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
 }
 
 export function DuesReminderDialog({
@@ -96,9 +88,7 @@ export function DuesReminderDialog({
         });
       }
     } catch (error) {
-      toast.error("Could not send reminders", {
-        description: getErrorMessage(error),
-      });
+      toastFailure(error, "Sending dues reminders");
     } finally {
       setSending(false);
     }

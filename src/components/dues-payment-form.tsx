@@ -2,6 +2,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,11 @@ interface Props {
   settings: AppSettings;
   /** Existing payment when correcting; null when recording. */
   payment: DuesPayment | null;
+  /**
+   * True when a plain Member is recording their own dues: the member is fixed
+   * to their own record, so the form cannot record for a class-mate.
+   */
+  selfOnly?: boolean;
   onSaved?: () => void;
 }
 
@@ -60,14 +66,18 @@ export function DuesPaymentForm({
   period,
   settings,
   payment,
+  selfOnly = false,
   onSaved,
 }: Props) {
   const perms = usePermissions();
   const [saving, setSaving] = useState(false);
   const due = useMemo(() => duesAmountFor(period, settings), [period, settings]);
   const active = useMemo(
-    () => members.filter((m) => m.membershipStatus === "active"),
-    [members],
+    () =>
+      members.filter((m) =>
+        selfOnly ? m.id === defaultMemberId : m.membershipStatus === "active",
+      ),
+    [members, selfOnly, defaultMemberId],
   );
 
   const [memberId, setMemberId] = useState("");
@@ -159,9 +169,7 @@ export function DuesPaymentForm({
       onSaved?.();
       onOpenChange(false);
     } catch (error) {
-      toast.error("Could not save payment", {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Recording a dues payment");
     } finally {
       setSaving(false);
     }
@@ -174,7 +182,12 @@ export function DuesPaymentForm({
           <DialogTitle className="font-mono">
             {payment ? "Correct payment" : "Record monthly dues"}
           </DialogTitle>
-          <DialogDescription>{periodLabel(period)}</DialogDescription>
+          <DialogDescription>
+            {periodLabel(period)}
+            {selfOnly
+              ? " — recorded under your own name. A Class Leader can still correct or override it."
+              : ""}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
@@ -185,7 +198,7 @@ export function DuesPaymentForm({
             <Select
               value={memberId}
               onValueChange={setMemberId}
-              disabled={!!payment}
+              disabled={!!payment || selfOnly}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select member" />

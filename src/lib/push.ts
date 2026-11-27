@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import { api } from "@/convex/_generated/api";
 import { convex } from "./convex-client";
+import { logFailure } from "./error-messages";
 
 /**
  * Client-side web-push plumbing for Steward.
@@ -47,7 +48,8 @@ function toBase64(buffer: ArrayBuffer | null): string {
 export async function getPushPublicKey(): Promise<string | null> {
   try {
     return await convex.query(api.push.getPublicKey);
-  } catch {
+  } catch (error) {
+    logFailure("Push notifications: reading the public key", error);
     return null;
   }
 }
@@ -96,7 +98,8 @@ export async function enablePush(): Promise<EnableResult> {
     await storeSubscription(registration, publicKey);
     localStorage.setItem(ENABLED_KEY, "1");
     return "ok";
-  } catch {
+  } catch (error) {
+    logFailure("Push notifications: enabling this device", error);
     return "error";
   }
 }
@@ -119,7 +122,8 @@ export async function syncPushSubscription(): Promise<boolean> {
     const registration = await navigator.serviceWorker.ready;
     await storeSubscription(registration, publicKey);
     return true;
-  } catch {
+  } catch (error) {
+    logFailure("Push notifications: re-saving this device", error);
     return false;
   }
 }
@@ -135,8 +139,9 @@ export async function disablePush(): Promise<void> {
       });
       await subscription.unsubscribe();
     }
-  } catch {
-    // Registration or cleanup failed — best effort.
+  } catch (error) {
+    // Registration or cleanup failed — best effort, but leave a trace.
+    logFailure("Push notifications: disabling this device", error);
   }
   try {
     localStorage.removeItem(ENABLED_KEY);
@@ -175,7 +180,7 @@ export async function notifyDuesPaymentRecorded(
     });
     return result?.queued ?? 0;
   } catch (error) {
-    console.error("Dues payment notification failed:", error);
+    logFailure("Push notifications: dues payment recorded", error);
     return 0;
   }
 }

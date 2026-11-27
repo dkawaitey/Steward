@@ -1,6 +1,8 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { CLEARABLE_COLLECTIONS, planClear, type ClearRow } from "./collectionLinks";
+import { duesAmountForPeriod, loadSettings, periodLabel } from "./duesCore";
 import {
   EDIT_MODULES,
   canEditCollection,
@@ -44,17 +46,34 @@ const AUDIT_READ_LIMIT = 1000;
 /** Roles allowed to see the dues-change history inside the settings record. */
 const SETTINGS_HISTORY_ROLES = new Set(["admin", "finance-head"]);
 
-const DATA_COLLECTIONS = [
-  "transactions",
-  "members",
-  "dues",
-  "submissions",
-  "budgets",
-  "receipts",
-] as const;
+const DATA_COLLECTIONS = CLEARABLE_COLLECTIONS;
 
-/** Collections that are preserved during a wipe so the audit trail survives. */
-const PRESERVED_COLLECTIONS = ["audit"] as const;
+/** A dues period key, YYYY-MM. */
+const PERIOD_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * Erase the files attached to transactions that are about to be removed.
+ *
+ * A record's attachment lives in Convex file storage under its own id; deleting
+ * only the row would strand the blob forever. Missing blobs are tolerated — the
+ * record is going regardless, so a storage hiccup must not fail the wipe.
+ */
+async function eraseTransactionAttachments(
+  ctx: MutationCtx,
+  rows: readonly { value: unknown }[],
+): Promise<void> {
+  for (const row of rows) {
+    const value = row.value as Record<string, unknown> | null;
+    const attachment = value?.receipt as Record<string, unknown> | null | undefined;
+    const storageId = attachment?.storageId;
+    if (typeof storageId !== "string" || !storageId) continue;
+    try {
+      await ctx.storage.delete(storageId);
+    } catch (error) {
+      console.error("[steward] data: attachment delete failed:", error);
+    }
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Queries                                                             */
@@ -314,8 +333,222 @@ async function isDuesReceiptForDuesEditor(
   ) {
     return false;
   }
-  if (authz.classScope && authz.classScope !== className) return false;
+  if (authz.role === "ordinary") {
+    // A Member may only receipt the payment they recorded for themselves.
+    const own = await linkedMemberFor(ctx, authz);
+    if (!own || own.id !== memberId) return false;
+  } else if (authz.classScope && authz.classScope !== className) {
+    return false;
+  }
   return true;
+}
+
+/**
+ * The member record the signed-in account owns, if an Administrator linked one.
+ *
+ * A plain Member's own identity is the only record they may write, and it is
+ * always resolved here from the account email — never from the request body.
+ */
+async function linkedMemberFor(
+  ctx: Ctx,
+  authz: UserAuthz,
+): Promise<Record<string, unknown> | null> {
+  const email = authz.email?.trim().toLowerCase();
+  if (!email) return null;
+  const members = await ctx.db
+    .query("records")
+    .withIndex("by_collection", (q) => q.eq("collection", "members"))
+    .collect();
+  for (const row of members) {
+    const value = row.value as Record<string, unknown>;
+    const linked = value.accountLinkedEmail;
+    if (typeof linked === "string" && linked.trim().toLowerCase() === email) {
+      return value;
+    }
+  }
+  return null;
+}
+
+/**
+ * A plain Member recording their OWN dues payment.
+ *
+ * Members now report their own dues; the Class Leader still collects and can
+ * override anything recorded here. What this allows is one insert, for the
+ * caller's own linked member record, for a past or current period they are
+ * actually billed for, with a real amount and no waiver (excusing a member is a
+ * ministry decision, not a self-service one). Existing rows are never
+ * editable — a correction stays with the Class Leader or finance team.
+ *
+ * Returns the member record so the caller can stamp `recordedBy` with the
+ * member's own name instead of trusting the request. A `blocked` result means
+ * the attempt was understood but refused for a reason worth showing the member;
+ * `null` means it is not a self-payment at all and the normal role check
+ * should decide.
+ */
+type SelfDuesResult =
+  | { member: Record<string, unknown> }
+  | { blocked: string };
+
+async function selfDuesPaymentMember(
+  ctx: Ctx,
+  authz: UserAuthz,
+  id: string,
+  value: unknown,
+): Promise<SelfDuesResult | null> {
+  if (authz.role !== "ordinary") return null;
+  if (typeof value !== "object" || value === null) return null;
+  const payment = value as Record<string, unknown>;
+
+  if (payment.waived === true) return null;
+  if (payment.deletedAt !== null && payment.deletedAt !== undefined) {
+    return null;
+  }
+  const amount = payment.amountPaid;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+
+  const period = payment.period;
+  if (typeof period !== "string" || !PERIOD_KEY.test(period)) return null;
+  const now = new Date();
+  const current = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  if (period > current) return null;
+
+  const member = await linkedMemberFor(ctx, authz);
+  if (!member) return null;
+  if (payment.memberId !== member.id) return null;
+  // Never bill a month before the member's own first period.
+  const start = member.duesStartPeriod;
+  if (typeof start === "string" && start && period < start) return null;
+
+  // The amount is derived here, never trusted from the browser: a member can
+  // report what they paid, not invent what they owed.
+  const due = duesAmountForPeriod(await loadSettings(ctx), period);
+  if (!(due > 0)) {
+    return {
+      blocked:
+        "Monthly dues have not been set up yet — ask an Administrator to set the amount before recording a payment.",
+    };
+  }
+  if (payment.amountDue !== due) return null;
+  if (amount > due) {
+    return { blocked: "A payment cannot be more than the monthly dues owed." };
+  }
+
+  // A month whose class collection has already been accepted is a frozen
+  // snapshot. Cash for it can only enter the books through a supplemental
+  // submission, which a Class Leader records — so the member is pointed there
+  // instead of the payment being recorded where no submission would see it.
+  const className = member.className;
+  if (typeof className === "string" && className) {
+    const submissions = await ctx.db
+      .query("records")
+      .withIndex("by_collection", (q) => q.eq("collection", "submissions"))
+      .collect();
+    const closed = submissions.some((row) => {
+      const submission = row.value as Record<string, unknown>;
+      return (
+        (submission.deletedAt === null || submission.deletedAt === undefined) &&
+        submission.status === "Accepted" &&
+        !submission.supplementOf &&
+        submission.className === className &&
+        submission.period === period
+      );
+    });
+    if (closed) {
+      return {
+        blocked: `${periodLabel(period)} has already been submitted for ${className} Class — ask your Class Leader to record this payment so it can be added as a supplement.`,
+      };
+    }
+  }
+
+  // Insert only — no rewriting an existing payment.
+  const existing = await ctx.db
+    .query("records")
+    .withIndex("by_collection_id", (q) =>
+      q.eq("collection", "dues").eq("id", id),
+    )
+    .first();
+  return existing === null ? { member } : null;
+}
+
+/** Audit actions a Member's own dues payment writes (see createDuesPayment). */
+const SELF_AUDIT_ACTIONS = new Set(["Payment recorded", "Receipt generated"]);
+
+/**
+ * The audit trail entry a Member's own dues payment writes.
+ *
+ * A plain Member may not log arbitrary audit entries. What they may log is the
+ * record of their own payment and the receipt it issued: the action must be one
+ * of those two, the actor email must be their own, it must be a fresh insert,
+ * and the record it names must be a dues payment belonging to their own member
+ * record (or the receipt issued for that payment).
+ */
+async function isSelfDuesAuditEntry(
+  ctx: Ctx,
+  authz: UserAuthz,
+  id: string,
+  value: unknown,
+): Promise<boolean> {
+  if (authz.role !== "ordinary") return false;
+  if (typeof value !== "object" || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  if (typeof entry.action !== "string" || !SELF_AUDIT_ACTIONS.has(entry.action)) {
+    return false;
+  }
+  if (entry.module !== "dues" && entry.module !== "receipts") return false;
+
+  const email = authz.email?.trim().toLowerCase();
+  const actorEmail =
+    typeof entry.actorEmail === "string"
+      ? entry.actorEmail.trim().toLowerCase()
+      : "";
+  if (!email || actorEmail !== email) return false;
+
+  const member = await linkedMemberFor(ctx, authz);
+  if (!member) return false;
+
+  const recordId = entry.recordId;
+  if (typeof recordId !== "string" || !recordId) return false;
+
+  const existing = await ctx.db
+    .query("records")
+    .withIndex("by_collection_id", (q) =>
+      q.eq("collection", "audit").eq("id", id),
+    )
+    .first();
+  if (existing) return false;
+
+  if (entry.action === "Payment recorded") {
+    const payment = await ctx.db
+      .query("records")
+      .withIndex("by_collection_id", (q) =>
+        q.eq("collection", "dues").eq("id", recordId),
+      )
+      .first();
+    if (!payment) return false;
+    return (payment.value as Record<string, unknown>).memberId === member.id;
+  }
+
+  const receipt = await ctx.db
+    .query("records")
+    .withIndex("by_collection_id", (q) =>
+      q.eq("collection", "receipts").eq("id", recordId),
+    )
+    .first();
+  if (!receipt) return false;
+  const duesPaymentId = (receipt.value as Record<string, unknown>).duesPaymentId;
+  if (typeof duesPaymentId !== "string" || !duesPaymentId) return false;
+  const payment = await ctx.db
+    .query("records")
+    .withIndex("by_collection_id", (q) =>
+      q.eq("collection", "dues").eq("id", duesPaymentId),
+    )
+    .first();
+  return (
+    !!payment &&
+    (payment.value as Record<string, unknown>).memberId === member.id
+  );
 }
 
 /**
@@ -338,16 +571,42 @@ export const upsert = mutation({
   handler: async (ctx, { collection, id, value }) => {
     // ── 1. Auth + role check ──
     const authz = await getUserAuthz(ctx);
+    let selfDuesMember: Record<string, unknown> | null = null;
     if (!canEditCollection(authz, collection)) {
-      // The one exception: a dues editor writing the receipt their own dues
-      // payment produced (see isDuesReceiptForDuesEditor).
+      // Two narrow exceptions, both for the dues workflow:
+      //   - whoever may record dues writes the receipt that payment issued
+      //     (see isDuesReceiptForDuesEditor);
+      //   - a Member records their own dues payment (selfDuesPaymentMember)
+      //     and the two audit entries it writes (isSelfDuesAuditEntry).
+      const mayWriteDues =
+        canEditCollection(authz, "dues") || authz.role === "ordinary";
       const duesReceipt =
         collection === "receipts" &&
-        canEditCollection(authz, "dues") &&
+        mayWriteDues &&
         (await isDuesReceiptForDuesEditor(ctx, authz, id, value));
-      if (!duesReceipt) {
+      if (collection === "dues") {
+        const self = await selfDuesPaymentMember(ctx, authz, id, value);
+        if (self && "member" in self) selfDuesMember = self.member;
+        else if (self && "blocked" in self) {
+          throw new ConvexError(self.blocked);
+        }
+      }
+      const selfAudit =
+        collection === "audit" &&
+        (await isSelfDuesAuditEntry(ctx, authz, id, value));
+      if (!duesReceipt && !selfDuesMember && !selfAudit) {
         // Throws the standard "your role may not modify <collection>" error.
         await requireCanEdit(ctx, collection, authz);
+      }
+      if (selfDuesMember && typeof value === "object" && value !== null) {
+        // The payment is attributed to the member, not to whatever name the
+        // browser claimed.
+        value = {
+          ...(value as Record<string, unknown>),
+          recordedBy: String(
+            selfDuesMember.name ?? authz.name ?? "Member",
+          ),
+        };
       }
     }
 
@@ -600,9 +859,12 @@ export const nextSequence = mutation({
       const allowed = EDIT_MODULES[authz.role] ?? [];
       // Every dues payment is receipted, so whoever may take dues cash may
       // also mint receipt numbers — otherwise a Class Leader's payment saves
-      // and then fails on the receipt.
+      // and then fails on the receipt. A plain Member recording their own dues
+      // needs the same ability, but only for the dues receipt counter.
       const mayMintReceiptNumber =
-        module === "receipts" && allowed.includes("dues");
+        module === "receipts" &&
+        (allowed.includes("dues") ||
+          (authz.role === "ordinary" && name === "rcp-seq"));
       if (!allowed.includes(module) && !mayMintReceiptNumber) {
         throw new ConvexError(
           `Your role (${authz.role}) does not have permission to generate ${module} sequence numbers.`,
@@ -708,10 +970,154 @@ export const clearAll = mutation({
         .query("records")
         .withIndex("by_collection", (q) => q.eq("collection", collection))
         .collect();
+      // Attachments live in file storage, not in the row — remove them too.
+      if (collection === "transactions") {
+        await eraseTransactionAttachments(ctx, rows);
+      }
       for (const row of rows) {
         await ctx.db.delete(row._id);
       }
     }
+  },
+});
+
+/**
+ * Wipe only the record types an Administrator picks ("clear selected").
+ *
+ * Security: Administrator ONLY, and only the business collections the wipe
+ * tool exposes — the audit trail and settings are never selectable here.
+ * Safety: Requires a typed confirmation string to prevent accidental wipes.
+ * Audit: One entry is written before the wipe, naming what was cleared.
+ */
+export const clearCollections = mutation({
+  args: {
+    /** Collections to erase, e.g. ["dues", "receipts"]. */
+    collections: v.array(v.string()),
+    /** Must be exactly "CLEAR SELECTED DATA" to proceed. */
+    confirm: v.string(),
+  },
+  handler: async (ctx, { collections, confirm }) => {
+    if (confirm !== "CLEAR SELECTED DATA") {
+      throw new ConvexError(
+        'Type "CLEAR SELECTED DATA" exactly to confirm this irreversible action.',
+      );
+    }
+
+    const authz = await requireAdmin(ctx);
+
+    const requested: string[] = [...new Set<string>(collections)];
+    if (requested.length === 0) {
+      throw new ConvexError("Choose at least one kind of data to clear.");
+    }
+    const invalid = requested.filter(
+      (collection) =>
+        !(CLEARABLE_COLLECTIONS as readonly string[]).includes(collection),
+    );
+    if (invalid.length > 0) {
+      throw new ConvexError(
+        `These record types cannot be cleared: ${invalid.join(", ")}.`,
+      );
+    }
+
+    // Read every clearable collection, not just the ticked ones: the plan has
+    // to see which surviving records point at the rows that are about to go.
+    const rows: ClearRow[] = [];
+    const storedById = new Map<
+      string,
+      { collection: string; value: Record<string, unknown> }
+    >();
+    for (const collection of CLEARABLE_COLLECTIONS) {
+      const stored = await ctx.db
+        .query("records")
+        .withIndex("by_collection", (q) => q.eq("collection", collection))
+        .collect();
+      for (const row of stored) {
+        const value = (row.value ?? {}) as Record<string, unknown>;
+        rows.push({ collection, id: row.id, value });
+        storedById.set(`${collection}\u0000${row.id}`, { collection, value });
+      }
+    }
+
+    // The same pure planner the confirmation dialog uses, so what the
+    // Administrator was warned about is exactly what happens here.
+    const plan = planClear(requested, rows);
+
+    const summary = requested
+      .map((collection) => `${collection} (${(plan.remove[collection] ?? []).length})`)
+      .join(", ");
+    const linkedSummary = plan.linked
+      .map((entry) => `${entry.collection} (${entry.count})`)
+      .join(", ");
+    const auditId = `audit-clear-${Date.now()}`;
+
+    // Audit-log the wipe BEFORE deleting so the trail is always present.
+    await ctx.db.insert("records", {
+      collection: "audit",
+      id: auditId,
+      value: {
+        id: auditId,
+        action: "SELECTED DATA ERASED",
+        module: "settings",
+        actorName: authz.name ?? authz.email ?? "Unknown",
+        actorEmail: authz.email,
+        memberId: null,
+        recordId: null,
+        timestamp: Date.now(),
+        previous: null,
+        next: null,
+        reason: `Admin wiped ${plan.deleted} records from: ${summary}.${
+          linkedSummary
+            ? ` Linked records erased with them: ${linkedSummary}.`
+            : ""
+        }${plan.unlink.length > 0 ? ` ${plan.unlink.length} record${plan.unlink.length === 1 ? "" : "s"} kept with links cleared.` : ""}`,
+      },
+    });
+
+    // Files attached to an erased transaction go with it.
+    for (const id of plan.remove.transactions ?? []) {
+      const stored = storedById.get(`transactions\u0000${id}`);
+      if (stored) await eraseTransactionAttachments(ctx, [stored]);
+    }
+
+    for (const [collection, ids] of Object.entries(plan.remove)) {
+      for (const id of ids) {
+        const row = await ctx.db
+          .query("records")
+          .withIndex("by_collection_id", (q) =>
+            q.eq("collection", collection).eq("id", id),
+          )
+          .first();
+        if (row) await ctx.db.delete(row._id);
+      }
+    }
+
+    // Surviving records that named an erased row lose the reference instead
+    // of keeping a link to nothing.
+    for (const link of plan.unlink) {
+      const row = await ctx.db
+        .query("records")
+        .withIndex("by_collection_id", (q) =>
+          q.eq("collection", link.collection).eq("id", link.id),
+        )
+        .first();
+      if (!row) continue;
+      const value = row.value as Record<string, unknown>;
+      await ctx.db.patch(row._id, { value: { ...value, [link.field]: null } });
+    }
+
+    const counts: Record<string, number> = {};
+    for (const collection of requested) {
+      counts[collection] = (plan.remove[collection] ?? []).length;
+    }
+
+    return {
+      deleted: plan.deleted,
+      counts,
+      linked: plan.linked,
+      unlinked: plan.unlink.length,
+      /** Collections that lost at least one row (for the client's caches). */
+      touched: Object.keys(plan.remove),
+    };
   },
 });
 

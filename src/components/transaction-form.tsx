@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -193,9 +194,7 @@ export function TransactionForm({
       }
       onOpenChange(false);
     } catch (error) {
-      toast.error("Could not save record", {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving a transaction");
     } finally {
       setSubmitting(false);
     }

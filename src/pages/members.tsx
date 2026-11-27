@@ -1,6 +1,7 @@
 import { ChevronDown, Link2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { AccountLinkDialog } from "@/components/account-link-dialog";
 import { ExportButtons } from "@/components/export-buttons";
@@ -43,10 +44,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { useCollection } from "@/hooks/use-collection";
 import { useMembers, useMembersLoaded } from "@/hooks/use-members";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useSettings } from "@/hooks/use-settings";
+import {
+  AUTO_INACTIVE_MISSED_PERIODS,
+  consecutiveMissedPeriods,
+  lastClosedPeriod,
+} from "@/convex/duesCore";
 import { CLASSES } from "@/lib/constants";
-import { deleteMember, type Member } from "@/lib/db";
+import {
+  deleteMember,
+  setMemberStatus,
+  type DuesPayment,
+  type Member,
+} from "@/lib/db";
+import { duesAmountFor } from "@/lib/dues";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { ROLE_LABELS, roleForPosition } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -65,6 +79,8 @@ export default function MembersPage() {
   const loaded = useMembersLoaded();
 
   const members = useMembers();
+  const { records: duesPayments } = useCollection<DuesPayment>("dues");
+  const settings = useSettings();
   const perms = usePermissions();
   const isClassLeader = perms.effectiveIsClassLeader;
   const isOrgRole = perms.role === "admin" || perms.role === "finance-head" || perms.role === "treasurer" || perms.role === "auditor";
@@ -123,6 +139,44 @@ export default function MembersPage() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [scopedMembers, query, classFilter]);
 
+  // Dues months each member has gone without a record, through the last
+  // closed month. Three of them is the automatic dormancy threshold.
+  const missedByMember = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const endPeriod = lastClosedPeriod();
+    // Nobody owes anything until a monthly amount is configured, so there is
+    // no dormancy to report before then either.
+    if (!(duesAmountFor(endPeriod, settings) > 0)) return map;
+    for (const member of scopedMembers) {
+      map.set(
+        member.id,
+        consecutiveMissedPeriods(member, duesPayments, endPeriod, {
+          maxPeriods: AUTO_INACTIVE_MISSED_PERIODS,
+        }),
+      );
+    }
+    return map;
+  }, [scopedMembers, duesPayments, settings]);
+
+  const handleToggleStatus = async (member: Member) => {
+    const next = member.membershipStatus === "active" ? "inactive" : "active";
+    try {
+      await setMemberStatus(member.id, next, {
+        name: perms.identityName,
+        email: perms.identityEmail,
+        memberId: perms.linkedMember?.id ?? null,
+      });
+      toast.success(`${member.name} is now ${next}`, {
+        description:
+          next === "inactive"
+            ? "Excluded from expected dues and reminders until re-activated."
+            : "Included in expected dues and reminders again. A manual status wins over the automatic dormancy rule.",
+      });
+    } catch (error) {
+      toastFailure(error, "Changing a member's status");
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleting) return;
     try {
@@ -137,7 +191,7 @@ export default function MembersPage() {
       });
       setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete");
+      toastFailure(error, "Moving a member to the recycle bin");
     }
   };
 
@@ -329,9 +383,11 @@ export default function MembersPage() {
             <MemberDirectoryCards
               members={filtered}
               perms={perms}
+              missedByMember={missedByMember}
               onEdit={(m) => { setEditing(m); setFormOpen(true); }}
               onDelete={setDeleting}
               onLink={setLinking}
+              onToggleStatus={handleToggleStatus}
             />
           )}
         </CardContent>
@@ -387,15 +443,20 @@ export default function MembersPage() {
 function MemberDirectoryCards({
   members,
   perms,
+  missedByMember,
   onEdit,
   onDelete,
   onLink,
+  onToggleStatus,
 }: {
   members: Member[];
   perms: ReturnType<typeof usePermissions>;
+  /** Missed dues periods per member, for the dormancy warning. */
+  missedByMember: Map<string, string[]>;
   onEdit: (m: Member) => void;
   onDelete: (m: Member) => void;
   onLink: (m: Member) => void;
+  onToggleStatus: (m: Member) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -493,17 +554,31 @@ function MemberDirectoryCards({
               <div className="border-t border-border/30 px-3 pb-3 pt-2.5">
                 <div className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
                   <DetailItem label="Status">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "font-mono text-[9px] uppercase",
-                        m.membershipStatus === "active"
-                          ? "border-income/30 bg-income/10 text-income"
-                          : "border-border bg-muted text-muted-foreground",
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "font-mono text-[9px] uppercase",
+                          m.membershipStatus === "active"
+                            ? "border-income/30 bg-income/10 text-income"
+                            : "border-border bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {m.membershipStatus}
+                      </Badge>
+                      {m.membershipStatusManual && (
+                        <span className="font-mono text-[9px] uppercase text-muted-foreground">
+                          manual
+                        </span>
                       )}
-                    >
-                      {m.membershipStatus}
-                    </Badge>
+                      {m.membershipStatus === "active" &&
+                        (missedByMember.get(m.id)?.length ?? 0) >=
+                          AUTO_INACTIVE_MISSED_PERIODS && (
+                          <span className="font-mono text-[9px] uppercase text-warning">
+                            {AUTO_INACTIVE_MISSED_PERIODS} missed dues
+                          </span>
+                        )}
+                    </span>
                   </DetailItem>
                   <DetailItem label="Position">
                     {m.leadershipPosition || "—"}
@@ -561,6 +636,17 @@ function MemberDirectoryCards({
                     >
                       <Link2 className="mr-1 size-3" />
                       {m.accountLinkedEmail ? "manage" : "link"}
+                    </Button>
+                  )}
+                  {perms.canEdit("members") && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 font-mono text-[10px]"
+                      onClick={() => onToggleStatus(m)}
+                    >
+                      {m.membershipStatus === "active" ? "deactivate" : "activate"}
                     </Button>
                   )}
                   {perms.canEdit("members") && (

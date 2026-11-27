@@ -1,6 +1,7 @@
 import { Link2, Loader2, Search, Unlink } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 import { useQuery } from "convex/react";
 
 import { api } from "@/convex/_generated/api";
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -97,9 +97,7 @@ export function AccountLinkDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not link account",
-      );
+      toastFailure(error, "Linking a login account");
     } finally {
       setBusy(false);
     }
@@ -115,9 +113,7 @@ export function AccountLinkDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not unlink account",
-      );
+      toastFailure(error, "Unlinking a login account");
     } finally {
       setBusy(false);
     }

@@ -27,6 +27,8 @@ export interface MemberRecord {
   duesStartPeriod?: string | null;
   /** Set when the member sits in the recycle bin. */
   deletedAt?: number | null;
+  /** Set when an Administrator chose the member's status by hand. */
+  membershipStatusManual?: boolean;
 }
 
 export interface DuesSettingsRecord {
@@ -125,6 +127,58 @@ export function currentPeriod(now: number = Date.now()): string {
   const date = new Date(now);
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+
+/** Shift a period key (YYYY-MM) by whole months. */
+export function shiftPeriod(period: string, months: number): string {
+  const [year, month] = period.split("-").map(Number);
+  if (!year || !month) return period;
+  const date = new Date(Date.UTC(year, month - 1 + months, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The last dues period that has fully closed — the previous calendar month. */
+export function lastClosedPeriod(now: number = Date.now()): string {
+  return shiftPeriod(currentPeriod(now), -1);
+}
+
+/**
+ * How many dues months a member went without a single record.
+ *
+ * Walks back from `endPeriod` and stops at the first month with a record, at
+ * the member's own first billed period, or at the lookback limit. A waived
+ * period counts as recorded (the member was excused, not forgotten), and a
+ * recycle-bin payment does not count at all. These are the months the automatic
+ * dormancy rule counts.
+ */
+export function consecutiveMissedPeriods(
+  member: MemberRecord,
+  payments: DuesPaymentRecord[],
+  endPeriod: string,
+  options: { maxPeriods?: number } = {},
+): string[] {
+  const limit = options.maxPeriods ?? 12;
+  const recorded = new Set<string>();
+  for (const payment of payments) {
+    if (!payment) continue;
+    if (!member.id || payment.memberId !== member.id) continue;
+    if (payment.deletedAt != null) continue;
+    if (!payment.period) continue;
+    recorded.add(payment.period);
+  }
+
+  const missed: string[] = [];
+  let period = endPeriod;
+  for (let i = 0; i < limit; i++) {
+    if (member.duesStartPeriod && period < member.duesStartPeriod) break;
+    if (recorded.has(period)) break;
+    missed.push(period);
+    period = shiftPeriod(period, -1);
+  }
+  return missed;
+}
+
+/** Consecutive missed periods before a member is automatically inactive. */
+export const AUTO_INACTIVE_MISSED_PERIODS = 3;
 
 /** UTC calendar day, used to keep automatic runs to one per day. */
 export function utcDayKey(timestamp: number): string {

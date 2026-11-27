@@ -51,7 +51,13 @@ const MODULES = [
   "recycle-bin",
   "user-management",
   "notifications",
+  "error-log",
 ];
+
+/** Friendly labels for modules whose stored key is not readable as-is. */
+const MODULE_LABELS: Record<string, string> = {
+  "error-log": "Error log",
+};
 
 export default function AuditLogPage() {
   const { records: audit, loaded } = useCollection<AuditEntry>("audit");
@@ -145,7 +151,7 @@ export default function AuditLogPage() {
               <SelectItem value="all">All modules</SelectItem>
               {MODULES.map((m) => (
                 <SelectItem key={m} value={m}>
-                  {m}
+                  {MODULE_LABELS[m] ?? m}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -227,7 +233,7 @@ export default function AuditLogPage() {
                     <TableCell className="font-mono text-[10px] text-muted-foreground">
                       {e.recordId ? e.recordId.slice(0, 8) : "—"}
                     </TableCell>
-                    <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
+                    <TableCell className="max-w-[320px] whitespace-pre-wrap break-words text-xs text-muted-foreground">
                       {e.reason ?? "—"}
                     </TableCell>
                   </TableRow>

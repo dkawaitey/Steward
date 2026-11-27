@@ -2,6 +2,7 @@ import { useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import {
   AlertDialog,
@@ -67,10 +68,7 @@ export function TransactionTable({
         description: `${target.reference} was moved to the recycle bin.`,
       });
     } catch (error) {
-      toast.error("Could not delete record", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Deleting a transaction");
     } finally {
       setDeleting(false);
       setTarget(null);

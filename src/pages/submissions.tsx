@@ -12,6 +12,7 @@ import {
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { logFailure, toastFailure } from "@/lib/error-messages";
 
 import { api } from "@/convex/_generated/api";
 import { ExportButtons } from "@/components/export-buttons";
@@ -391,10 +392,7 @@ function ReminderDialog({
         });
       }
     } catch (error) {
-      toast.error("Could not send reminders", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Sending dues reminders");
     } finally {
       setSending(false);
     }
@@ -542,9 +540,7 @@ export default function SubmissionsPage() {
       await fn();
       toast.success(success);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Something went wrong",
-      );
+      toastFailure(error, "Reviewing a class submission");
     } finally {
       setBusyId(null);
     }
@@ -797,9 +793,17 @@ export default function SubmissionsPage() {
                                       },
                                     );
                                     if (pushResult.error) {
-                                      toast.warning("Submission saved but notifications could not be sent", {
-                                        description: pushResult.error,
-                                      });
+                                      logFailure(
+                                        "Notifying reviewers about a submission",
+                                        pushResult.error,
+                                      );
+                                      toast.warning(
+                                        "Submission saved but notifications could not be sent",
+                                        {
+                                          description:
+                                            "The reviewers will still see it in the app.",
+                                        },
+                                      );
                                     } else if (pushResult.queued === 0 && pushResult.emails === 0) {
                                       toast.info("No reviewers to notify", {
                                         description: pushResult.totalSubscriptions === 0
@@ -940,8 +944,9 @@ export default function SubmissionsPage() {
                 },
               );
               if (pushResult.error) {
+                logFailure("Notifying the Class Leader", pushResult.error);
                 toast.warning("Class Leader could not be notified", {
-                  description: pushResult.error,
+                  description: "They will still see the decision in the app.",
                 });
               } else if (
                 pushResult.queued === 0 &&
@@ -1019,8 +1024,9 @@ export default function SubmissionsPage() {
                 },
               );
               if (pushResult.error) {
+                logFailure("Notifying the Class Leader", pushResult.error);
                 toast.warning("Class Leader could not be notified", {
-                  description: pushResult.error,
+                  description: "They will still see the decision in the app.",
                 });
               } else if (
                 pushResult.queued === 0 &&

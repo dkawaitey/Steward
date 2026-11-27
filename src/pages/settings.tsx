@@ -16,6 +16,12 @@ import { format } from "date-fns";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
+import {
+  errorNoticeText,
+  logFailure,
+  showErrorNotice,
+  toastFailure,
+} from "@/lib/error-messages";
 import { useAction, useMutation, useQuery } from "convex/react";
 
 import { api } from "@/convex/_generated/api";
@@ -42,6 +48,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -65,16 +72,61 @@ import { downloadBlob } from "@/lib/download";
 import { ROLE_LABELS, roleForPosition, scopeLabel } from "@/lib/roles";
 import {
   clearAllData,
+  clearSelectedData,
   exportDatabase,
+  previewClearData,
   linkAccount,
   saveSettings,
   unlinkAccount,
+  type ClearableCollection,
   type Member,
 } from "@/lib/db";
 
 function downloadText(content: string, filename: string) {
   downloadBlob(new Blob([content], { type: "application/json" }), filename);
 }
+
+/** The record types the "clear selected data" tool offers, in display order. */
+const CLEAR_TARGETS: {
+  collection: ClearableCollection;
+  label: string;
+  description: string;
+}[] = [
+  {
+    collection: "transactions",
+    label: "Transactions",
+    description:
+      "Income and expense entries, with their comments and attachments — including recycle-bin copies.",
+  },
+  {
+    collection: "receipts",
+    label: "Receipts",
+    description:
+      "Issued receipt records. Their verification codes stop verifying.",
+  },
+  {
+    collection: "dues",
+    label: "Dues payments",
+    description: "Recorded monthly dues payments and waivers.",
+  },
+  {
+    collection: "submissions",
+    label: "Class submissions",
+    description:
+      "Monthly collections submitted by Class Leaders, including pending ones.",
+  },
+  {
+    collection: "budgets",
+    label: "Budgets",
+    description: "Planned budget lines.",
+  },
+  {
+    collection: "members",
+    label: "Member directory",
+    description:
+      "Member records, leadership positions and linked login identities.",
+  },
+];
 
 function CategoryEditor({
   title,
@@ -162,6 +214,9 @@ export default function SettingsPage() {
   const [newExpense, setNewExpense] = useState("");
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Record types ticked in the "clear selected data" tool. */
+  const [clearTargets, setClearTargets] = useState<ClearableCollection[]>([]);
+  const [clearingSelected, setClearingSelected] = useState(false);
   const [driveEmail, setDriveEmail] = useState(
     settings.driveDestinationEmail,
   );
@@ -237,9 +292,7 @@ export default function SettingsPage() {
         description: `${account.email} is now the login identity for ${member.name}.`,
       });
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not link account",
-      );
+      toastFailure(error, "Linking a login account");
     }
   };
 
@@ -257,9 +310,7 @@ export default function SettingsPage() {
           : `${account.email} no longer has access to Steward.`,
       });
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not remove account",
-      );
+      toastFailure(error, "Removing a login account");
     } finally {
       setRemovingAccountId(null);
     }
@@ -272,9 +323,7 @@ export default function SettingsPage() {
         description: `${member.name} no longer has a linked login identity.`,
       });
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not unlink account",
-      );
+      toastFailure(error, "Unlinking a login account");
     }
   };
 
@@ -337,10 +386,7 @@ export default function SettingsPage() {
           "Your team preferences are saved to the shared ledger.",
       });
     } catch (error) {
-      toast.error("Could not save settings", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving settings");
     } finally {
       setSaving(false);
     }
@@ -356,10 +402,7 @@ export default function SettingsPage() {
         description: "A JSON backup was downloaded to your device.",
       });
     } catch (error) {
-      toast.error("Export failed", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Exporting the ledger");
     } finally {
       setBusy(false);
     }
@@ -381,10 +424,7 @@ export default function SettingsPage() {
             : "Reports upload into Steward Reports.",
       });
     } catch (error) {
-      toast.error("Could not save destination", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving the Google Drive destination");
     } finally {
       setSaving(false);
     }
@@ -402,15 +442,11 @@ export default function SettingsPage() {
             : "The credentials worked.",
         });
       } else {
-        toast.error("Google Drive not connected", {
-          description: result.error,
-        });
+        logFailure("Google Drive: checking the connection", result.error);
+        showErrorNotice();
       }
     } catch (error) {
-      toast.error("Could not test the connection", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Testing the Google Drive connection");
     } finally {
       setTestingDrive(false);
     }
@@ -426,9 +462,8 @@ export default function SettingsPage() {
     try {
       const result = await startDeviceAuth({});
       if (!result.ok) {
-        toast.error("Could not start the connection", {
-          description: result.error,
-        });
+        logFailure("Google Drive: starting the connection", result.error);
+        showErrorNotice();
         return;
       }
       setDeviceCode({
@@ -442,10 +477,7 @@ export default function SettingsPage() {
         description: `Enter ${result.userCode} at ${result.verificationUrl}.`,
       });
     } catch (error) {
-      toast.error("Could not start the connection", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Starting the Google Drive connection");
     } finally {
       setDeviceBusy(false);
     }
@@ -495,10 +527,7 @@ export default function SettingsPage() {
         },
       );
     } catch (error) {
-      toast.error("Could not disconnect", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Disconnecting Google Drive");
     } finally {
       setDisconnecting(false);
     }
@@ -552,8 +581,11 @@ export default function SettingsPage() {
           return;
         }
         if (result.status === "error") {
+          logFailure("Google Drive: checking approval", result.error);
           setDeviceCode((current) =>
-            current ? { ...current, error: result.error } : current,
+            current && !current.error
+              ? { ...current, error: errorNoticeText() }
+              : current,
           );
           timer = window.setTimeout(
             tick,
@@ -565,15 +597,10 @@ export default function SettingsPage() {
         setDeviceCode(null);
       } catch (error) {
         if (cancelled) return;
+        logFailure("Google Drive: checking approval", error);
         setDeviceCode((current) =>
-          current
-            ? {
-                ...current,
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Could not check the connection.",
-              }
+          current && !current.error
+            ? { ...current, error: errorNoticeText() }
             : current,
         );
         timer = window.setTimeout(tick, Math.max(devicePollSeconds, 3) * 1000);
@@ -596,9 +623,44 @@ export default function SettingsPage() {
           "All records — including the recycle bin — were erased from the shared ledger.",
       });
     } catch (error) {
-      toast.error("Could not clear the ledger");
+      toastFailure(error, "Clearing the ledger");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const clearedLabels = CLEAR_TARGETS.filter((target) =>
+    clearTargets.includes(target.collection),
+  ).map((target) => target.label);
+
+  // What the wipe would really remove, including records linked to the ticked
+  // types — shown before confirming so nothing is orphaned by surprise.
+  const clearPreview = useMemo(
+    () => previewClearData(clearTargets),
+    [clearTargets],
+  );
+
+  const handleClearSelected = async () => {
+    if (clearTargets.length === 0) return;
+    setClearingSelected(true);
+    try {
+      const result = await clearSelectedData(clearTargets);
+      toast.success("Selected data cleared", {
+        description: `${clearedLabels.join(", ")} erased from the shared ledger${
+          result.deleted > 0
+            ? ` — ${result.deleted} record${result.deleted === 1 ? "" : "s"} removed${
+                result.linked > 0
+                  ? `, including ${result.linked} linked record${result.linked === 1 ? "" : "s"} that would otherwise have been left pointing at nothing`
+                  : ""
+              }.`
+            : "."
+        }`,
+      });
+      setClearTargets([]);
+    } catch (error) {
+      toastFailure(error, "Clearing the selected data");
+    } finally {
+      setClearingSelected(false);
     }
   };
 
@@ -1341,9 +1403,10 @@ export default function SettingsPage() {
       )}
 
       <Card className="border-expense/30 shadow-none">
-        <CardHeader>            <CardTitle className="text-sm font-semibold tracking-tight">
-              Data tools
-            </CardTitle>
+        <CardHeader>
+          <CardTitle className="text-sm font-semibold tracking-tight">
+            Data tools
+          </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           <Button
@@ -1361,15 +1424,135 @@ export default function SettingsPage() {
               )}
               Export ledger
             </span>
-
           </Button>
+
+          <div className="space-y-3 border-t pt-4">
+            <div>
+              <p className="text-sm font-medium">Clear selected data</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Erase only the record types you tick. Everything you leave
+                unticked — including the audit trail and ministry settings —
+                stays untouched.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              {CLEAR_TARGETS.map((target) => {
+                const checked = clearTargets.includes(target.collection);
+                return (
+                  <label
+                    key={target.collection}
+                    className="flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-muted/50"
+                  >
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={checked}
+                      onCheckedChange={(value) =>
+                        setClearTargets((current) =>
+                          value === true
+                            ? [...current, target.collection]
+                            : current.filter((c) => c !== target.collection),
+                        )
+                      }
+                      disabled={clearingSelected}
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-sm font-medium">
+                        {target.label}
+                      </span>
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        {target.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="border-expense/40 bg-expense/5 text-expense hover:bg-expense/10"
+                  disabled={clearingSelected || clearTargets.length === 0}
+                >
+                  <Trash2 className="mr-2 size-3.5" />
+                  Clear selected data
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="font-mono">
+                    Clear the selected data?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This permanently erases only what you ticked — across every
+                    device, including the recycle bin. The audit trail keeps a
+                    record of the wipe. Export a backup first if you might need
+                    this data again.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <ul className="my-2 space-y-1.5 text-sm">
+                  {clearedLabels.map((label) => (
+                    <li key={label} className="flex items-center gap-2">
+                      <span className="size-1.5 rounded-full bg-expense" />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+                {clearPreview.linked.length > 0 && (
+                  <div className="rounded-md border border-warning/40 bg-warning/5 p-3">
+                    <p className="text-xs font-medium text-warning">
+                      Linked records will be erased with them
+                    </p>
+                    <ul className="mt-1.5 space-y-1 text-xs leading-5 text-muted-foreground">
+                      {clearPreview.linked.map((entry) => (
+                        <li key={`${entry.collection}-${entry.explanation}`}>
+                          {entry.count}{" "}
+                          {entry.count === 1 ? "record" : "records"} —{" "}
+                          {entry.explanation}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {clearPreview.unlink.length > 0 && (
+                  <p className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
+                    {clearPreview.unlink.length} record
+                    {clearPreview.unlink.length === 1 ? "" : "s"} will be kept
+                    but lose their link to an erased record.
+                  </p>
+                )}
+                {clearTargets.includes("transactions") && (
+                  <p className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
+                    Class submissions keep their current state. An accepted
+                    submission whose income was posted here will show as not yet
+                    in the ledger, so it can be posted again from Submissions.
+                  </p>
+                )}
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={clearingSelected}>
+                    Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleClearSelected}
+                    disabled={clearingSelected}
+                    className="bg-destructive text-white hover:bg-destructive/90"
+                  >
+                    {clearingSelected ? "Clearing…" : "Clear selected data"}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
                 className="h-auto flex-col items-start gap-1 border-expense/40 bg-expense/5 p-4 text-left hover:bg-expense/10"
-                disabled={busy}
+                disabled={busy || clearingSelected}
               >
                 <span className="flex items-center gap-2 text-sm font-medium text-expense">
                   Clear all data

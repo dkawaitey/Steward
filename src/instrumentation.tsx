@@ -1,13 +1,9 @@
 import { Dialog } from "@radix-ui/react-dialog";
-import { AlertTriangle, ChevronDown, ExternalLink } from "lucide-react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { errorNotice, logFailure } from "@/lib/error-messages";
 import {
   DialogContent,
   DialogDescription,
@@ -91,20 +87,12 @@ async function reportErrorToVly(errorData: {
 }
 
 function ErrorDialog({
-  error,
   setError,
 }: {
-  error: GenericError;
   setError: (error: GenericError | null) => void;
 }) {
-  const technicalDetails = [
-    error.filename &&
-      `Source: ${error.filename}${error.lineno ? `:${error.lineno}` : ""}${error.colno ? `:${error.colno}` : ""}`,
-    error.stack && `Stack trace:\n${error.stack}`,
-    error.componentStack && `Component stack:\n${error.componentStack}`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  // One verse per crash, not per render.
+  const [notice] = useState(errorNotice);
 
   return (
     <Dialog
@@ -130,36 +118,17 @@ function ErrorDialog({
         </DialogHeader>
 
         <div className="rounded-md border border-amber-400/20 bg-amber-400/5 px-3 py-2.5">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-200/70">
-            Error message
-          </div>
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-200">
-            {error.error}
+          <p className="text-sm leading-relaxed text-zinc-200">
+            {notice.title}
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+            {notice.description}
           </p>
         </div>
 
-        {technicalDetails && (
-          <Collapsible>
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-100"
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
-                Show technical details
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-black/30 p-3 font-mono text-[11px] leading-relaxed text-zinc-400">
-                {technicalDetails}
-              </pre>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-
         <DialogFooter className="gap-3 sm:items-center">
           <span className="text-xs text-zinc-500">
-            Your error details are also available in chat.
+            The details were recorded for the Error Log.
           </span>
           <a
             href={`https://freebuff.com/project/${import.meta.env.VITE_VLY_APP_ID}`}
@@ -209,6 +178,7 @@ class ErrorBoundary extends React.Component<
         .filter(Boolean)
         .join("\n\n"),
     });
+    logFailure("Runtime crash", error);
 
     this.setState((state) => ({
       hasError: true,
@@ -223,7 +193,6 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError && this.state.error) {
       return (
         <ErrorDialog
-          error={this.state.error}
           setError={(error) => {
             if (error === null) {
               this.setState({ hasError: false, error: null });
@@ -272,7 +241,6 @@ export function InstrumentationProvider({
     const handleRejection = async (event: PromiseRejectionEvent) => {
       try {
         const normalizedError = normalizeError(event.reason);
-        console.error("[Freebuff runtime error]", normalizedError.error);
         setError(normalizedError);
 
         await reportErrorToVly({
@@ -295,7 +263,7 @@ export function InstrumentationProvider({
   return (
     <>
       <ErrorBoundary>{children}</ErrorBoundary>
-      {error && <ErrorDialog error={error} setError={setError} />}
+      {error && <ErrorDialog setError={setError} />}
     </>
   );
 }

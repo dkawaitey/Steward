@@ -1,6 +1,7 @@
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { ExportButtons } from "@/components/export-buttons";
 import { PageLoading } from "@/components/page-loading";
@@ -132,9 +133,7 @@ function BudgetForm({
       onSaved();
       onOpenChange(false);
     } catch (error) {
-      toast.error("Could not save budget", {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving a budget line");
     } finally {
       setSaving(false);
     }
@@ -271,7 +270,7 @@ export default function BudgetPage() {
       });
       toast.success("Budget moved to the recycle bin");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete");
+      toastFailure(error, "Deleting a budget line");
     }
   };
 

@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -122,9 +123,7 @@ export function SubmissionForm({
       onSaved?.();
       onOpenChange(false);
     } catch (error) {
-      toast.error("Could not create submission", {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Creating a class submission");
     } finally {
       setSaving(false);
     }

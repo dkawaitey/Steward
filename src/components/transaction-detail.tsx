@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { Loader2, Paperclip, Send, Trash2 } from "lucide-react";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 import { useQuery } from "convex/react";
 
 import { api } from "@/convex/_generated/api";
@@ -75,10 +76,7 @@ export function TransactionDetail({
         description: "The team note was saved with this record.",
       });
     } catch (error) {
-      toast.error("Could not add comment", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Adding a transaction comment");
     } finally {
       setSending(false);
     }
@@ -94,10 +92,7 @@ export function TransactionDetail({
         description: `${file.name} is saved with this record.`,
       });
     } catch (error) {
-      toast.error("Could not attach receipt", {
-        description:
-          error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Attaching a receipt file");
     } finally {
       setBusy(false);
       event.target.value = "";
@@ -109,8 +104,8 @@ export function TransactionDetail({
     try {
       await removeReceipt(transaction.id);
       toast.success("Receipt removed");
-    } catch {
-      toast.error("Could not remove receipt");
+    } catch (error) {
+      toastFailure(error, "Removing a receipt file");
     } finally {
       setBusy(false);
     }

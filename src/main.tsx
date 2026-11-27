@@ -5,6 +5,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import React, { StrictMode, useEffect, useState, lazy, Suspense } from "react";
 import { convex } from "./lib/convex-client";
+import {
+  errorNotice,
+  logFailure,
+  type ErrorNotice,
+} from "./lib/error-messages";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "./index.css";
@@ -58,6 +63,7 @@ const Receipts = lazyRoute(() => import("./pages/receipts"));
 const Reports = lazyRoute(() => import("./pages/reports"));
 const RecycleBin = lazyRoute(() => import("./pages/recycle-bin"));
 const AuditLog = lazyRoute(() => import("./pages/audit-log"));
+const ErrorLog = lazyRoute(() => import("./pages/error-log"));
 const DuesSettings = lazyRoute(() => import("./pages/dues-settings"));
 const Notifications = lazyRoute(() => import("./pages/notifications"));
 const Settings = lazyRoute(() => import("./pages/settings"));
@@ -142,36 +148,37 @@ function BootSplash() {
   return null;
 }
 
-/** Hard guard so runtime errors never leave the preview as a blank page. */
+/**
+ * Hard guard so runtime errors never leave the preview as a blank page.
+ *
+ * The card shows one of the rotating verses and nothing else: the reason and
+ * stack go to the Error Log (audit trail) for an Administrator to recover.
+ */
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
-  { hasError: boolean; message: string; stack: string }
+  { hasError: boolean; notice: ErrorNotice | null }
 > {
-  state = { hasError: false, message: "", stack: "" };
-  static getDerivedStateFromError(error: Error) {
-    return {
-      hasError: true,
-      message: error.message || "Unknown runtime error",
-      stack: error.stack || "",
-    };
+  state: { hasError: boolean; notice: ErrorNotice | null } = {
+    hasError: false,
+    notice: null,
+  };
+  static getDerivedStateFromError() {
+    return { hasError: true, notice: errorNotice() };
   }
   componentDidCatch(err: Error) {
-    console.error("[WebContainer preview] Root crash:", err);
+    logFailure("App crash", err);
   }
   render() {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background text-foreground p-6">
           <div className="max-w-lg text-center">
-            <p className="text-sm font-semibold">Preview runtime error</p>
-            <p className="mt-2 text-xs text-muted-foreground break-words">
-              {this.state.message}
+            <p className="text-sm font-semibold">
+              {this.state.notice?.title ?? errorNotice().title}
             </p>
-            {this.state.stack && (
-              <pre className="mt-3 text-left text-[10px] leading-4 text-muted-foreground/80 max-h-40 overflow-auto rounded border border-border/60 p-2">
-                {this.state.stack}
-              </pre>
-            )}
+            <p className="mt-2 text-xs text-muted-foreground break-words">
+              {this.state.notice?.description ?? ""}
+            </p>
           </div>
         </div>
       );
@@ -314,6 +321,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="reports" element={<Reports />} />
                 <Route path="recycle-bin" element={<RecycleBin />} />
                 <Route path="audit-log" element={<AuditLog />} />
+                <Route path="error-log" element={<ErrorLog />} />
                 <Route path="notifications" element={<Notifications />} />
                 <Route path="dues-settings" element={<DuesSettings />} />
                 <Route path="settings" element={<Settings />} />

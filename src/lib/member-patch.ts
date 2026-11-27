@@ -37,6 +37,11 @@ export function applyMemberPatch(
     ...rest,
     ...(position !== undefined ? { leadershipPosition: position } : {}),
     ...(clearDualRole ? { alsoClassLeader: false } : {}),
+    // Choosing a status is a deliberate decision, so the automatic dormancy
+    // rule must leave this member alone on its next run.
+    ...(patch.membershipStatus !== undefined
+      ? { membershipStatusManual: true }
+      : {}),
     dirty: true,
     updatedAt: now,
   };

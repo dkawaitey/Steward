@@ -24,6 +24,7 @@ export function normalizeMember(row: Member): Member {
     accountLinkedAt:
       typeof row.accountLinkedAt === "number" ? row.accountLinkedAt : null,
     alsoClassLeader: row.alsoClassLeader === true,
+    membershipStatusManual: row.membershipStatusManual === true,
     duesStartPeriod:
       typeof row.duesStartPeriod === "string" && row.duesStartPeriod
         ? row.duesStartPeriod

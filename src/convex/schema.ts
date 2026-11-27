@@ -55,6 +55,17 @@ const schema = defineSchema(
       .index("by_collection", ["collection"])
       .index("by_collection_id", ["collection", "id"]),
 
+    // Client failure reports, one row per accepted report. Used only to
+    // throttle the Error Log: a broken device retrying in a loop must not be
+    // able to fill the audit trail. Rows older than a day are pruned by the
+    // reporting mutation itself.
+    errorReports: defineTable({
+      userId: v.string(),
+      context: v.string(),
+      message: v.string(),
+      createdAt: v.number(),
+    }).index("by_user_created", ["userId", "createdAt"]),
+
     // Atomic sequence counters (transaction references, receipt numbers,
     // membership-ID running numbers). Incremented server-side so two devices
     // can never mint the same number.

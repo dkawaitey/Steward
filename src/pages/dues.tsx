@@ -104,6 +104,7 @@ function PaymentHistory({
   member,
   payments,
   period,
+  canManage,
   onClose,
   onEdit,
   onDelete,
@@ -111,6 +112,8 @@ function PaymentHistory({
   member: Member | null;
   payments: DuesPayment[];
   period: string;
+  /** False for a Member reading their own history — corrections stay with staff. */
+  canManage: boolean;
   onClose: () => void;
   onEdit: (payment: DuesPayment) => void;
   onDelete: (payment: DuesPayment) => void;
@@ -146,26 +149,28 @@ function PaymentHistory({
                     {p.recordedBy}
                   </p>
                 </div>
-                <div className="flex gap-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 font-mono text-xs"
-                    onClick={() => onEdit(p)}
-                  >
-                    edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 font-mono text-xs text-expense"
-                    onClick={() => onDelete(p)}
-                  >
-                    delete
-                  </Button>
-                </div>
+                {canManage && (
+                  <div className="flex gap-1.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 font-mono text-xs"
+                      onClick={() => onEdit(p)}
+                    >
+                      edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 font-mono text-xs text-expense"
+                      onClick={() => onDelete(p)}
+                    >
+                      delete
+                    </Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -244,8 +249,12 @@ export default function DuesPage() {
     return { expected, collected, outstanding: expected - collected };
   }, [classRows]);
 
+  // A plain Member records their own dues; staff record anyone in scope. The
+  // server enforces exactly the same rule.
+  const selfMember = perms.role === "ordinary" ? perms.linkedMember : null;
   const canRecord = (member: Member) =>
-    perms.canEdit("dues") && perms.inScope(member.className);
+    (perms.canEdit("dues") && perms.inScope(member.className)) ||
+    member.id === selfMember?.id;
 
   const openPay = (member: Member, payment: DuesPayment | null) => {
     setPayMember(member);
@@ -338,17 +347,17 @@ export default function DuesPage() {
             </SelectContent>
           </Select>
           <ExportButtons onCsv={handleCsv} onPdf={handlePdf} />
-          {perms.canEdit("dues") && (
+          {(perms.canEdit("dues") || selfMember) && (
             <Button
               type="button"
               onClick={() => {
-                setPayMember(null);
+                setPayMember(selfMember);
                 setPayPayment(null);
                 setPayOpen(true);
               }}
             >
               <Plus className="mr-2 size-4" />
-              Record payment
+              {perms.canEdit("dues") ? "Record payment" : "Record my dues"}
             </Button>
           )}
           {perms.canEdit("dues") && (
@@ -695,10 +704,11 @@ export default function DuesPage() {
         open={payOpen}
         onOpenChange={setPayOpen}
         members={scopedMembers}
-        defaultMemberId={payMember?.id}
+        defaultMemberId={payMember?.id ?? selfMember?.id}
         period={period}
         settings={settings}
         payment={payPayment}
+        selfOnly={!!selfMember && !perms.canEdit("dues")}
       />
 
       <DuesReminderDialog
@@ -722,6 +732,7 @@ export default function DuesPage() {
             : []
         }
         period={period}
+        canManage={perms.canEdit("dues")}
         onClose={() => setHistoryMember(null)}
         onEdit={(p) => {
           if (historyMember) {

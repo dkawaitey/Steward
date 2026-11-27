@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { Loader2, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { api } from "@/convex/_generated/api";
 import { PageLoading } from "@/components/page-loading";
@@ -89,7 +90,7 @@ export default function DuesSettingsPage() {
       setAmount("");
       setReason("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update dues");
+      toastFailure(error, "Updating the dues amount");
     } finally {
       setSaving(false);
     }
@@ -105,7 +106,7 @@ export default function DuesSettingsPage() {
         description: "Used in dues reminders sent by Class Leaders.",
       });
     } catch (error) {
-      toast.error("Could not save instructions");
+      toastFailure(error, "Saving payment instructions");
     } finally {
       setSaving(false);
     }

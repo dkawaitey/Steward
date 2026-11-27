@@ -25,6 +25,7 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { PageLoading } from "@/components/page-loading";
 import { StatCard } from "@/components/stat-card";
@@ -531,10 +532,7 @@ export default function ReportsPage() {
           : {}),
       });
     } catch (error) {
-      toast.error("Upload failed", {
-        description:
-          error instanceof Error ? error.message : "Could not reach Google Drive",
-      });
+      toastFailure(error, "Uploading a report to Google Drive");
     } finally {
       setUploading(false);
     }

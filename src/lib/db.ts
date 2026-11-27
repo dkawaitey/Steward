@@ -17,6 +17,13 @@ import {
 } from "./constants";
 import { convex } from "./convex-client";
 import { api } from "@/convex/_generated/api";
+import {
+  CLEARABLE_COLLECTIONS,
+  planClear,
+  type ClearableCollection,
+  type ClearPlan,
+  type ClearRow,
+} from "@/convex/collectionLinks";
 import { isBilledFor, periodLabel } from "./dues";
 import { applyMemberPatch, describeMemberChanges } from "./member-patch";
 import { normalizeMember } from "./member-normalize";
@@ -440,6 +447,77 @@ export async function clearAllData(): Promise<void> {
   }
 }
 
+/** Record types the "clear selected data" tool can erase, in display order. */
+export { CLEARABLE_COLLECTIONS };
+export type { ClearableCollection };
+
+/** Every clearable row currently cached on this device, in planner shape. */
+function clearableRows(): ClearRow[] {
+  const rows: ClearRow[] = [];
+  const add = (collection: string, list: readonly unknown[]) => {
+    for (const record of list) {
+      const id = (record as { id?: unknown }).id;
+      if (typeof id === "string") {
+        rows.push({ collection, id, value: record as Record<string, unknown> });
+      }
+    }
+  };
+  add("transactions", transactionsStore.getSnapshot());
+  add("members", membersStore.getSnapshot());
+  for (const name of ["dues", "submissions", "budgets", "receipts"] as const) {
+    add(name, getOrCreateCollectionStore(name).getSnapshot());
+  }
+  return rows;
+}
+
+/**
+ * What a selective wipe would erase, including the records linked to it.
+ *
+ * The confirmation dialog shows this so an Administrator is warned before a
+ * wipe would leave a receipt, dues payment or submission pointing at a record
+ * that no longer exists. The server recomputes the same plan when it runs.
+ */
+export function previewClearData(
+  collections: ClearableCollection[],
+): ClearPlan {
+  return planClear(collections, clearableRows());
+}
+
+/**
+ * Permanently clear only the chosen record types (admin data tool).
+ *
+ * Linked records the selection would orphan are erased (or unlinked) with it —
+ * see planClear in convex/collectionLinks.ts. The audit trail and ministry
+ * settings are never cleared here, otherwise the wipe would erase the record of
+ * its own action.
+ */
+export async function clearSelectedData(
+  collections: ClearableCollection[],
+): Promise<{ deleted: number; linked: number }> {
+  if (collections.length === 0) {
+    throw new Error("Choose at least one kind of data to clear.");
+  }
+  const result = await convex.mutation(api.data.clearCollections, {
+    collections: [...collections],
+    confirm: "CLEAR SELECTED DATA",
+  });
+  // Every collection the wipe touched, including cascaded ones, must drop its
+  // stale cache — otherwise the removed rows keep showing until a reload.
+  const touched: string[] = result.touched ?? collections;
+  for (const name of touched) {
+    if (name === "transactions") transactionsStore.setCache([]);
+    else if (name === "members") membersStore.setCache([]);
+    else getOrCreateCollectionStore(name as CollectionName).setCache([]);
+  }
+  return {
+    deleted: result.deleted,
+    linked: (result.linked ?? []).reduce(
+      (total: number, entry: { count: number }) => total + entry.count,
+      0,
+    ),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Comments & receipts                                                 */
 /* ------------------------------------------------------------------ */
@@ -485,7 +563,11 @@ export async function attachReceipt(
   const uploadUrl = await convex.mutation(api.data.generateUploadUrl, {});
   const res = await fetch(uploadUrl, { method: "POST", body: file });
   if (!res.ok) {
-    throw new Error("Could not upload the receipt file");
+    // The reason is private (logged, not shown) — keep it for the Error Log.
+    const body = await res.text().catch(() => "");
+    throw new Error(
+      `Receipt upload failed (HTTP ${res.status})${body ? `: ${body.slice(0, 200)}` : ""}`,
+    );
   }
   const { storageId } = (await res.json()) as { storageId: string };
   const receipt: TransactionReceipt = {
@@ -756,6 +838,12 @@ export interface Member {
   /** Ministry position — the source of truth for the system role. */
   leadershipPosition: string;
   membershipStatus: "active" | "inactive";
+  /**
+   * Set when an Administrator (or the Member Directory form) chose the status
+   * by hand. The automatic three-missed-dues rule leaves such members alone,
+   * so a manual re-activation is not undone by the next monthly run.
+   */
+  membershipStatusManual?: boolean;
   membershipDate: string;
   /**
    * First dues period (YYYY-MM) this member is billed for — set when the member
@@ -1168,6 +1256,40 @@ export async function updateMember(
     previous: changes?.previous ?? null,
     next: changes?.next ?? null,
     reason: reason ?? null,
+  });
+}
+
+/**
+ * Mark a member active or inactive by hand (Members page quick action).
+ *
+ * The manual decision wins over automation: `membershipStatusManual` stops the
+ * monthly dormancy job from flipping the member back, which is what makes
+ * activating a member who is behind on dues actually stick.
+ */
+export async function setMemberStatus(
+  id: string,
+  status: "active" | "inactive",
+  actor: AuditActor,
+): Promise<void> {
+  const existing = membersStore.getSnapshot().find((m) => m.id === id);
+  if (!existing) throw new Error("Member not found");
+  const next: Member = {
+    ...existing,
+    membershipStatus: status,
+    membershipStatusManual: true,
+    dirty: true,
+    updatedAt: Date.now(),
+  };
+  await upsertRecord("members", next);
+  membersStore.put(next);
+  await writeAudit({
+    ...actorOf(actor),
+    memberId: id,
+    action: status === "active" ? "Member marked active" : "Member marked inactive",
+    module: "members",
+    recordId: id,
+    previous: existing.membershipStatus,
+    next: status,
   });
 }
 

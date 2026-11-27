@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { ExportButtons } from "@/components/export-buttons";
 import { PageLoading } from "@/components/page-loading";
@@ -141,7 +142,7 @@ export default function ReceiptsPage() {
         description: "The verification code now returns “Cancelled”.",
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not cancel");
+      toastFailure(error, "Cancelling a receipt");
     }
   };
 
@@ -156,7 +157,7 @@ export default function ReceiptsPage() {
       });
       setDeleteTarget(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete");
+      toastFailure(error, "Deleting a receipt");
     } finally {
       setBusyId(null);
     }
@@ -170,7 +171,7 @@ export default function ReceiptsPage() {
         description: `${receipt.number} is back in the receipt ledger.`,
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not restore");
+      toastFailure(error, "Restoring a receipt");
     } finally {
       setBusyId(null);
     }
@@ -187,7 +188,7 @@ export default function ReceiptsPage() {
       });
       setPurgeTarget(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not delete");
+      toastFailure(error, "Permanently deleting a receipt");
     } finally {
       setBusyId(null);
     }
@@ -835,7 +836,7 @@ function GenerateReceiptDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not generate");
+      toastFailure(error, "Generating a receipt");
     } finally {
       setBusy(false);
     }

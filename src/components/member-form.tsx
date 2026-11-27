@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/lib/error-messages";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -164,9 +165,7 @@ export function MemberForm({ open, onOpenChange, member, onSaved }: Props) {
       onSaved?.();
       onOpenChange(false);
     } catch (error) {
-      toast.error("Could not save member", {
-        description: error instanceof Error ? error.message : "Unknown error",
-      });
+      toastFailure(error, "Saving a member");
     } finally {
       setSaving(false);
     }
