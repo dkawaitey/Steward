@@ -20,10 +20,10 @@ import {
   loadSettings,
   memberByEmail,
   money,
+  owingInClass,
   periodLabel,
   resolveMinistryName,
   type AutomationRecord,
-  type MemberRecord,
 } from "./duesCore";
 import {
   renderDuesChangedEmail,
@@ -310,13 +310,10 @@ async function callerCanManageClass(
   // ("admin", "classLeader") grant the same access as the display labels.
   const position = normalizePosition(member.leadershipPosition);
   if (position === "Class Leader") return member.className === className;
-  if (position === "Administrator") return true;
-  // Finance Head / Treasurer with the extra Class Leader duty.
-  return (
-    isReviewerPosition(member.leadershipPosition) &&
-    member.alsoClassLeader === true &&
-    member.className === className
-  );
+  // Administrator, Finance Head and Treasurer are org-level roles: like the
+  // Administrator they may act for whichever class the page is switched to.
+  // The UI already makes them choose one class before reminders can be sent.
+  return isReviewerPosition(member.leadershipPosition);
 }
 
 /** Whether the caller may change dues settings (Administrator / Finance Head). */
@@ -371,43 +368,23 @@ export const triggerDuesReminder = mutation({
     }
 
     const members = await loadMembers(ctx);
-    const wanted = new Set(args.memberIds);
 
     // Recompute each member's balance from the actual dues records at send
-    // time: anyone recorded as fully paid — or excused (waived) or not
-    // active — is excluded even if the sender's list is stale.
+    // time: anyone recorded as fully paid — or excused (waived), inactive,
+    // in the recycle bin or not yet billed — is excluded even if the sender's
+    // list is stale. The class is checked again here (see owingInClass), so a
+    // hand-made request can never reach another class's members.
     const settings = await loadSettings(ctx);
     const dueAmount = duesAmountForPeriod(settings, args.period);
     const payments = await loadDuesPayments(ctx);
-    const paidByMember = new Map<string, number>();
-    const waivedMembers = new Set<string>();
-    for (const payment of payments) {
-      if (payment.period !== args.period) continue;
-      if (payment.deletedAt != null) continue;
-      const memberId = payment.memberId;
-      if (!memberId) continue;
-      if (payment.waived) {
-        waivedMembers.add(memberId);
-        continue;
-      }
-      paidByMember.set(
-        memberId,
-        (paidByMember.get(memberId) ?? 0) + (payment.amountPaid ?? 0),
-      );
-    }
-
-    // Who still owes for the period, decided from the records rather than the
-    // sender's list — a stale list can never chase a fully paid member.
-    const owing = new Map<string, MemberRecord>();
-    for (const member of members) {
-      if (!member.id || !wanted.has(member.id)) continue;
-      if (member.className !== args.className) continue;
-      if (member.membershipStatus !== "active") continue;
-      if (waivedMembers.has(member.id)) continue;
-      const paid = paidByMember.get(member.id) ?? 0;
-      if (dueAmount > 0 && paid >= dueAmount) continue;
-      owing.set(member.id, member);
-    }
+    const owing = owingInClass(
+      members,
+      payments,
+      args.period,
+      dueAmount,
+      args.memberIds,
+      args.className,
+    );
 
     const prefs = notificationPrefsIndex(
       await ctx.db.query("notificationPrefs").collect(),
@@ -436,8 +413,7 @@ export const triggerDuesReminder = mutation({
     const label = periodLabel(args.period);
     const emails: EmailTarget[] = [];
     const sms: SmsTarget[] = [];
-    for (const member of owing.values()) {
-      const paid = paidByMember.get(member.id as string) ?? 0;
+    for (const { member, paid } of owing.values()) {
       const outstanding = Math.max(dueAmount - paid, 0);
       const email = deliverableEmail(member.email);
       const reachable = wantsNotification(

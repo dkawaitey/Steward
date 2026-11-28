@@ -67,6 +67,7 @@ import {
   shiftPeriod,
   type DuesStatus,
 } from "@/lib/dues";
+import { owingForReminder, reminderClassFor } from "@/lib/dues-reminders";
 import { exportCsv, exportPdf } from "@/lib/export";
 import { cn } from "@/lib/utils";
 
@@ -271,24 +272,16 @@ export default function DuesPage() {
   // an org-level role sees every class, so they must switch the page to one
   // class before anyone can be reminded. "All classes" never sends anything —
   // it previously listed owing members from every class under one class label.
-  const reminderClass = isOrgRole
-    ? classFilter === "all"
-      ? null
-      : classFilter
-    : perms.classScope;
+  const reminderClass = reminderClassFor({
+    isOrgRole,
+    classFilter,
+    classScope: perms.classScope,
+  });
 
   // Members in the reminder class who owe for this period. `rows` may contain
-  // every class for an Administrator, so the class is checked explicitly here.
+  // every class for an Administrator, so the class is checked explicitly.
   const owingMembers = useMemo(
-    () =>
-      reminderClass
-        ? rows.filter(
-            (r) =>
-              r.member.className === reminderClass &&
-              (r.status === "Owing" || r.status === "Partially Paid") &&
-              r.balance > 0,
-          )
-        : [],
+    () => owingForReminder(rows, reminderClass),
     [rows, reminderClass],
   );
 

@@ -340,6 +340,68 @@ export function computeOwing(
   return owing;
 }
 
+/** A member still owing in a class, with the balance the records support. */
+export interface OwingClassMember {
+  member: MemberRecord;
+  /** Everything recorded for the period (pesewas). */
+  paid: number;
+}
+
+/**
+ * Owing members of one class, from a caller-supplied candidate list.
+ *
+ * Used by the manual reminder trigger. The class is checked here, against the
+ * member record, rather than trusted from the request: a Class Leader can only
+ * ever chase their own class, and an org-level sender only the class the page
+ * was switched to. The same record rules as `computeOwing` apply, so a stale
+ * or hand-made list can never chase someone who has paid, been excused, left,
+ * been deleted or is not billed yet.
+ */
+export function owingInClass(
+  members: MemberRecord[],
+  payments: DuesPaymentRecord[],
+  period: string,
+  dueAmount: number,
+  candidateIds: Iterable<string>,
+  className: string,
+): Map<string, OwingClassMember> {
+  const owing = new Map<string, OwingClassMember>();
+  // Nobody owes anything until a monthly amount is configured.
+  if (!(dueAmount > 0)) return owing;
+
+  const wanted = new Set(candidateIds);
+  const paidByMember = new Map<string, number>();
+  const waivedMembers = new Set<string>();
+  for (const payment of payments) {
+    if (!payment) continue;
+    if (payment.period !== period) continue;
+    if (payment.deletedAt != null) continue;
+    const memberId = payment.memberId;
+    if (!memberId) continue;
+    if (payment.waived) {
+      waivedMembers.add(memberId);
+      continue;
+    }
+    paidByMember.set(
+      memberId,
+      (paidByMember.get(memberId) ?? 0) + (payment.amountPaid ?? 0),
+    );
+  }
+
+  for (const member of members) {
+    if (!member.id || !wanted.has(member.id)) continue;
+    if (member.className !== className) continue;
+    if (member.deletedAt) continue;
+    if (member.membershipStatus !== "active") continue;
+    if (member.duesStartPeriod && period < member.duesStartPeriod) continue;
+    if (waivedMembers.has(member.id)) continue;
+    const paid = paidByMember.get(member.id) ?? 0;
+    if (paid >= dueAmount) continue;
+    owing.set(member.id, { member, paid });
+  }
+  return owing;
+}
+
 /* ------------------------------------------------------------------ */
 /* Record readers                                                      */
 /* ------------------------------------------------------------------ */
