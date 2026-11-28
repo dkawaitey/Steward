@@ -267,15 +267,29 @@ export default function DuesPage() {
     toast.success("Payment moved to the recycle bin");
   };
 
-  // Members in the current class who owe for this period (for reminders).
+  // The class reminders are for. A Class Leader is pinned to their own class;
+  // an org-level role sees every class, so they must switch the page to one
+  // class before anyone can be reminded. "All classes" never sends anything —
+  // it previously listed owing members from every class under one class label.
+  const reminderClass = isOrgRole
+    ? classFilter === "all"
+      ? null
+      : classFilter
+    : perms.classScope;
+
+  // Members in the reminder class who owe for this period. `rows` may contain
+  // every class for an Administrator, so the class is checked explicitly here.
   const owingMembers = useMemo(
     () =>
-      rows.filter(
-        (r) =>
-          (r.status === "Owing" || r.status === "Partially Paid") &&
-          r.balance > 0,
-      ),
-    [rows],
+      reminderClass
+        ? rows.filter(
+            (r) =>
+              r.member.className === reminderClass &&
+              (r.status === "Owing" || r.status === "Partially Paid") &&
+              r.balance > 0,
+          )
+        : [],
+    [rows, reminderClass],
   );
 
   const classFilterOptions = useMemo(() => {
@@ -361,11 +375,13 @@ export default function DuesPage() {
               type="button"
               variant="outline"
               onClick={() => setRemindOpen(true)}
-              disabled={owingMembers.length === 0}
+              disabled={!reminderClass || owingMembers.length === 0}
               title={
-                owingMembers.length === 0
-                  ? "No members owing this period"
-                  : "Send dues reminder to unpaid members"
+                !reminderClass
+                  ? "Switch to a class first — reminders only go to members of one class"
+                  : owingMembers.length === 0
+                    ? `No ${reminderClass} Class members owe this period`
+                    : `Send dues reminder to ${reminderClass} Class members with unpaid dues`
               }
             >
               <BellRing className="mr-2 size-4" />
@@ -700,11 +716,7 @@ export default function DuesPage() {
       />
 
       <DuesReminderDialog
-        className={
-          remindOpen
-            ? perms.classScope ?? (classFilter !== "all" ? classFilter : "")
-            : ""
-        }
+        className={remindOpen && reminderClass ? reminderClass : ""}
         period={period}
         owing={owingMembers.map((r) => ({ member: r.member, due: r.due, paid: r.paid }))}
         ministryName={settings.ministryName}

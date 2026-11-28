@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { FileClock } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -39,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { useCollection } from "@/hooks/use-collection";
 import { usePermissions } from "@/hooks/use-permissions";
+import { byNewestAuditFirst, formatAuditTime } from "@/lib/audit-format";
 import { type AuditEntry } from "@/lib/db";
 import { exportCsv, exportPdf } from "@/lib/export";
 
@@ -79,7 +79,7 @@ export default function AuditLogPage() {
               .toLowerCase()
               .includes(q)),
       )
-      .sort((a, b) => b.timestamp - a.timestamp);
+      .sort(byNewestAuditFirst);
   }, [audit, moduleFilter, query]);
 
   const exportDate = new Date().toISOString().slice(0, 10);
@@ -93,12 +93,12 @@ export default function AuditLogPage() {
   ];
   const exportRows = (list: AuditEntry[]) =>
     list.map((e) => [
-      format(new Date(e.timestamp), "yyyy-MM-dd HH:mm:ss"),
-      e.actorName,
-      e.action,
-      e.module,
-      e.recordId ?? "",
-      e.reason ?? "",
+      formatAuditTime(e.timestamp, "yyyy-MM-dd HH:mm:ss"),
+      e.actorName || "Unknown",
+      e.action || "—",
+      e.module || "—",
+      typeof e.recordId === "string" ? e.recordId : "",
+      typeof e.reason === "string" ? e.reason : "",
     ]);
 
   const handleCsv = () => {
@@ -220,30 +220,35 @@ export default function AuditLogPage() {
                 {filtered.slice(0, limit).map((e) => (
                   <TableRow key={e.id}>
                     <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-                      {format(new Date(e.timestamp), "dd MMM yyyy · HH:mm:ss")}
+                      {formatAuditTime(e.timestamp, "dd MMM yyyy · HH:mm:ss")}
                     </TableCell>
-                    <TableCell className="font-medium">{e.actorName}</TableCell>
+                    <TableCell className="font-medium">
+                      {e.actorName || "Unknown"}
+                    </TableCell>
                     <TableCell className="max-w-[260px] whitespace-normal break-words">
-                      <span className="text-sm">{e.action}</span>
-                      {e.previous && e.next && (
-                        <p className="mt-0.5 break-words font-mono text-[10px] text-muted-foreground">
-                          {e.previous} → {e.next}
-                        </p>
-                      )}
+                      <span className="text-sm">{e.action || "—"}</span>
+                      {typeof e.previous === "string" &&
+                        typeof e.next === "string" && (
+                          <p className="mt-0.5 break-words font-mono text-[10px] text-muted-foreground">
+                            {e.previous} → {e.next}
+                          </p>
+                        )}
                     </TableCell>
                     <TableCell>
                       <Badge
                         variant="outline"
                         className="font-mono text-[10px] uppercase text-muted-foreground"
                       >
-                        {e.module}
+                        {e.module || "—"}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-mono text-[10px] text-muted-foreground">
-                      {e.recordId ? e.recordId.slice(0, 8) : "—"}
+                      {typeof e.recordId === "string"
+                        ? e.recordId.slice(0, 8)
+                        : "—"}
                     </TableCell>
                     <TableCell className="max-w-[320px] whitespace-pre-wrap break-words text-xs text-muted-foreground">
-                      {e.reason ?? "—"}
+                      {typeof e.reason === "string" ? e.reason : "—"}
                     </TableCell>
                   </TableRow>
                 ))}

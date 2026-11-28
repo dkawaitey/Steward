@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { Bug, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -22,11 +21,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { useCollection } from "@/hooks/use-collection";
 import { usePermissions } from "@/hooks/use-permissions";
+import { byNewestAuditFirst, formatAuditTime } from "@/lib/audit-format";
 import { type AuditEntry } from "@/lib/db";
 
 /** `reason` is written as "Context — Detail" followed by an optional stack. */
-function splitReason(reason: string | null | undefined) {
-  const [head = "", ...rest] = (reason ?? "").split("\n");
+function splitReason(reason: unknown) {
+  const text = typeof reason === "string" ? reason : "";
+  const [head = "", ...rest] = text.split("\n");
   const dash = head.indexOf(" — ");
   return {
     context: dash >= 0 ? head.slice(0, dash) : head,
@@ -52,15 +53,17 @@ export default function ErrorLogPage() {
   const errors = useMemo(() => {
     const q = query.trim().toLowerCase();
     return audit
-      .filter((entry) => entry.module === "error-log")
+      .filter((entry) => entry?.module === "error-log")
       .filter(
         (entry) =>
           !q ||
-          `${entry.actorName} ${entry.actorEmail ?? ""} ${entry.reason ?? ""}`
+          `${entry.actorName ?? ""} ${entry.actorEmail ?? ""} ${
+            typeof entry.reason === "string" ? entry.reason : ""
+          }`
             .toLowerCase()
             .includes(q),
       )
-      .sort((a, b) => b.timestamp - a.timestamp);
+      .sort(byNewestAuditFirst);
   }, [audit, query]);
 
   const visible = errors.slice(0, limit);
@@ -135,14 +138,11 @@ export default function ErrorLogPage() {
                         {reason.context || "Client"}
                       </Badge>
                       <span className="text-xs text-muted-foreground">
-                        {entry.actorName}
+                        {entry.actorName || "Unknown"}
                         {entry.actorEmail ? ` · ${entry.actorEmail}` : ""}
                       </span>
                       <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                        {format(
-                          new Date(entry.timestamp),
-                          "dd MMM yyyy · HH:mm:ss",
-                        )}
+                        {formatAuditTime(entry.timestamp, "dd MMM yyyy · HH:mm:ss")}
                       </span>
                     </div>
                     <p className="text-sm leading-6 break-words whitespace-pre-wrap">

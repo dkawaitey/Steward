@@ -103,10 +103,22 @@ export const list = query({
     const authz = await getUserAuthz(ctx);
     if (!canReadCollection(authz.role, collection)) return [];
 
-    const rows = await ctx.db
-      .query("records")
-      .withIndex("by_collection", (q) => q.eq("collection", collection))
-      .collect();
+    // The audit trail is append-only and unbounded. Reading the whole
+    // collection before slicing it would eventually exhaust Convex's
+    // per-query document limit and break the Audit Log page, so only the
+    // newest window the UI can show is fetched at all (the index is ordered
+    // by creation time, and audit rows are appended).
+    const rows =
+      collection === "audit"
+        ? await ctx.db
+            .query("records")
+            .withIndex("by_collection", (q) => q.eq("collection", collection))
+            .order("desc")
+            .take(AUDIT_READ_LIMIT)
+        : await ctx.db
+            .query("records")
+            .withIndex("by_collection", (q) => q.eq("collection", collection))
+            .collect();
 
     const scope = readScopeFor(authz);
 
