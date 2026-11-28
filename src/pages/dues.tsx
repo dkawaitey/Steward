@@ -336,8 +336,7 @@ export default function DuesPage() {
             Monthly Dues
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Track each class's monthly collection: record payments, follow up
-            the members who still owe, and export the month.
+            Record payments and remind members who owe.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -371,7 +370,7 @@ export default function DuesPage() {
           <ExportButtons onCsv={handleCsv} onPdf={handlePdf} />
           {/* Recording and reminding share one line, so the heading keeps its
               own row above them for the page description. */}
-          <div className="flex items-center gap-2 sm:ml-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {(perms.canEdit("dues") || selfMember) && (
               <Button
                 type="button"
