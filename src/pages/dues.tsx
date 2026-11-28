@@ -356,6 +356,21 @@ export default function DuesPage() {
               ))}
             </SelectContent>
           </Select>
+          {isOrgRole && (
+            <Select value={classFilter} onValueChange={setClassFilter}>
+              <SelectTrigger className="w-full sm:w-40">
+                <SelectValue placeholder="Choose a class" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All classes</SelectItem>
+                {classFilterOptions.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <ExportButtons onCsv={handleCsv} onPdf={handlePdf} />
           {(perms.canEdit("dues") || selfMember) && (
             <Button
@@ -542,23 +557,9 @@ export default function DuesPage() {
                   <SelectItem value="Not Due">Not due</SelectItem>
                 </SelectContent>
               </Select>
-              {isOrgRole || !perms.classScope ? (
-                <Select value={classFilter} onValueChange={setClassFilter}>
-                  <SelectTrigger className="w-full sm:w-40">
-                    <SelectValue placeholder="Class" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All classes</SelectItem>
-                    {classFilterOptions.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
+              {!isOrgRole && perms.classScope && (
                 <div className="flex h-9 w-full items-center rounded-md border px-3 text-sm font-medium sm:w-40">
-                  {classFilter} Class
+                  {perms.classScope} Class
                 </div>
               )}
             </CardContent>
