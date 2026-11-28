@@ -260,7 +260,7 @@ export const getFileUrl = query({
  * same amount, with no ledger or submission linkage. Edits to an existing
  * receipt stay with the receipts module.
  */
-async function isDuesReceiptForDuesEditor(
+export async function isDuesReceiptForDuesEditor(
   ctx: Ctx,
   authz: UserAuthz,
   id: string,

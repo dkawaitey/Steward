@@ -62,6 +62,27 @@ export function isBilledFor(
   return period >= start;
 }
 
+/**
+ * The receipt a dues payment issues.
+ *
+ * The class and name on the receipt come from the member record, never from
+ * the caller, so a receipt can never claim another class. The server checks
+ * this again when the receipt is written (`convex/data.ts`), resolving the
+ * class from the payment's member.
+ */
+export function duesReceiptFields(
+  record: Pick<DuesPayment, "period">,
+  member: Pick<Member, "memberId" | "name" | "className"> | null | undefined,
+): { reference: string; memberName?: string; className?: string } {
+  return {
+    reference: member
+      ? `${member.memberId} · ${record.period}`
+      : `DUES-${record.period}`,
+    ...(member?.name ? { memberName: member.name } : {}),
+    ...(member?.className ? { className: member.className } : {}),
+  };
+}
+
 /** The dues amount that applied to a given period (pesewas). */
 export function duesAmountFor(period: string, settings: AppSettings): number {
   const history = [...settings.duesHistory].sort((a, b) =>

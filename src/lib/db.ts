@@ -24,7 +24,7 @@ import {
   type ClearPlan,
   type ClearRow,
 } from "@/convex/collectionLinks";
-import { isBilledFor, periodLabel } from "./dues";
+import { duesReceiptFields, isBilledFor, periodLabel } from "./dues";
 import { applyMemberPatch, describeMemberChanges } from "./member-patch";
 import { normalizeMember } from "./member-normalize";
 import {
@@ -1484,12 +1484,8 @@ export async function createDuesPayment(
         amount: record.amountPaid,
         date: record.paidAt,
         receivedBy: record.recordedBy,
-        reference: member
-          ? `${member.memberId} · ${record.period}`
-          : `DUES-${record.period}`,
         issuedBy: record.recordedBy,
-        memberName: member?.name,
-        className: member?.className,
+        ...duesReceiptFields(record, member),
         duesPaymentId: record.id,
       },
       actor,

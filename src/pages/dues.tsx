@@ -52,6 +52,7 @@ import { useCollection } from "@/hooks/use-collection";
 import { useMembers } from "@/hooks/use-members";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSettings } from "@/hooks/use-settings";
+import { canRecordDuesFor } from "@/lib/class-scope";
 import { CLASSES } from "@/lib/constants";
 import { fmtGHS } from "@/lib/currency";
 import {
@@ -250,8 +251,7 @@ export default function DuesPage() {
   // server enforces exactly the same rule.
   const selfMember = perms.role === "ordinary" ? perms.linkedMember : null;
   const canRecord = (member: Member) =>
-    (perms.canEdit("dues") && perms.inScope(member.className)) ||
-    member.id === selfMember?.id;
+    canRecordDuesFor(perms, member, selfMember?.id ?? null);
 
   const openPay = (member: Member, payment: DuesPayment | null) => {
     setPayMember(member);

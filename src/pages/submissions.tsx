@@ -64,6 +64,12 @@ import { useMembers } from "@/hooks/use-members";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSettings } from "@/hooks/use-settings";
 import { useActiveTransactions } from "@/hooks/use-transactions";
+import {
+  canReviewSubmissions,
+  canSubmitSubmission,
+  classesInScope,
+  visibleSubmissions,
+} from "@/lib/class-scope";
 import { CLASSES } from "@/lib/constants";
 import { fmtGHS } from "@/lib/currency";
 import { exportCsv, exportPdf } from "@/lib/export";
@@ -504,16 +510,11 @@ export default function SubmissionsPage() {
 
   const scoped = useMemo(
     () =>
-      submissions
-        .filter(
-          (s) =>
-            s.deletedAt === null &&
-            perms.inScope(s.className) &&
-            (classFilter === "all" || s.className === classFilter) &&
-            (statusFilter === "all" || s.status === statusFilter) &&
-            (period === "all" || s.period === period),
-        )
-        .sort((a, b) => b.createdAt - a.createdAt),
+      visibleSubmissions(submissions, perms, {
+        classFilter,
+        statusFilter,
+        period,
+      }),
     [submissions, perms, classFilter, statusFilter, period],
   );
 
@@ -521,7 +522,7 @@ export default function SubmissionsPage() {
   // submission — otherwise a filter for a class that has not submitted yet
   // simply doesn't exist, which reads as missing data.
   const classOptions = useMemo(
-    () => CLASSES.filter((c) => perms.inScope(c)),
+    () => classesInScope(perms, CLASSES),
     [perms],
   );
 
@@ -546,9 +547,8 @@ export default function SubmissionsPage() {
     }
   };
 
-  const canSubmit = (s: Submission) =>
-    perms.canEdit("submissions") && perms.inScope(s.className);
-  const canReview = () => perms.canApprove("submissions");
+  const canSubmit = (s: Submission) => canSubmitSubmission(perms, s);
+  const canReview = () => canReviewSubmissions(perms);
   /** Accepted, but its collection never reached the income ledger. */
   const needsIncome = (s: Submission) =>
     s.status === "Accepted" &&
