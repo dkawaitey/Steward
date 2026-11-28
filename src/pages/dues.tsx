@@ -330,11 +330,15 @@ export default function DuesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">
             Monthly Dues
           </h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            Track each class's monthly collection: record payments, follow up
+            the members who still owe, and export the month.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={period} onValueChange={setPeriod}>
@@ -365,37 +369,41 @@ export default function DuesPage() {
             </Select>
           )}
           <ExportButtons onCsv={handleCsv} onPdf={handlePdf} />
-          {(perms.canEdit("dues") || selfMember) && (
-            <Button
-              type="button"
-              onClick={() => {
-                setPayMember(selfMember);
-                setPayPayment(null);
-                setPayOpen(true);
-              }}
-            >
-              <Plus className="mr-2 size-4" />
-              {perms.canEdit("dues") ? "Record payment" : "Record my dues"}
-            </Button>
-          )}
-          {perms.canEdit("dues") && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRemindOpen(true)}
-              disabled={!reminderClass || owingMembers.length === 0}
-              title={
-                !reminderClass
-                  ? "Switch to a class first — reminders only go to members of one class"
-                  : owingMembers.length === 0
-                    ? `No ${reminderClass} Class members owe this period`
-                    : `Send dues reminder to ${reminderClass} Class members with unpaid dues`
-              }
-            >
-              <BellRing className="mr-2 size-4" />
-              Remind ({owingMembers.length})
-            </Button>
-          )}
+          {/* Recording and reminding share one line, so the heading keeps its
+              own row above them for the page description. */}
+          <div className="flex items-center gap-2 sm:ml-auto">
+            {(perms.canEdit("dues") || selfMember) && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setPayMember(selfMember);
+                  setPayPayment(null);
+                  setPayOpen(true);
+                }}
+              >
+                <Plus className="mr-2 size-4" />
+                {perms.canEdit("dues") ? "Record payment" : "Record my dues"}
+              </Button>
+            )}
+            {perms.canEdit("dues") && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRemindOpen(true)}
+                disabled={!reminderClass || owingMembers.length === 0}
+                title={
+                  !reminderClass
+                    ? "Switch to a class first — reminders only go to members of one class"
+                    : owingMembers.length === 0
+                      ? `No ${reminderClass} Class members owe this period`
+                      : `Send dues reminder to ${reminderClass} Class members with unpaid dues`
+                }
+              >
+                <BellRing className="mr-2 size-4" />
+                Remind ({owingMembers.length})
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
