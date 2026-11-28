@@ -14,6 +14,8 @@ import {
   WEEKLY_REMINDER_SCHEDULE,
   clampSms,
   deliverableEmail,
+  duesPaymentNotice,
+  paymentNoticeInScope,
   duesAmountForPeriod,
   loadDuesPayments,
   loadMembers,
@@ -24,6 +26,7 @@ import {
   periodLabel,
   resolveMinistryName,
   type AutomationRecord,
+  type RecordedDuesPayment,
 } from "./duesCore";
 import {
   renderDuesChangedEmail,
@@ -498,31 +501,12 @@ export const triggerDuesPayment = mutation({
       .first();
     if (!paymentRow) return { queued: 0 };
     const payment = paymentRow.value as Record<string, unknown>;
-    if (payment.deletedAt != null || payment.waived === true) {
-      return { queued: 0 };
-    }
-    const amount =
-      typeof payment.amountPaid === "number" ? payment.amountPaid : 0;
-    if (amount <= 0) return { queued: 0 };
-
     const memberId = payment.memberId;
     if (typeof memberId !== "string" || !memberId) return { queued: 0 };
     const member = (await loadMembers(ctx)).find((m) => m.id === memberId);
-    if (!member || member.deletedAt) return { queued: 0 };
-    if (authz.classScope && member.className !== authz.classScope) {
+    if (!member) return { queued: 0 };
+    if (!paymentNoticeInScope(authz.classScope, member)) {
       throw new ConvexError("That member is not in your class.");
-    }
-
-    // Only a linked login can receive a device notification — that link is the
-    // one place the app decides who an account is.
-    const address = member.accountLinkedEmail?.trim().toLowerCase();
-    if (!address) return { queued: 0 };
-
-    const prefs = notificationPrefsIndex(
-      await ctx.db.query("notificationPrefs").collect(),
-    );
-    if (!wantsNotification(prefs, address, "duesPayments")) {
-      return { queued: 0 };
     }
 
     // Receipt number for this payment, when one was issued.
@@ -539,33 +523,31 @@ export const triggerDuesPayment = mutation({
         ? ((receipt.value as Record<string, unknown>).number as string)
         : null;
 
-    const period = typeof payment.period === "string" ? payment.period : "";
-    const method =
-      typeof payment.method === "string" && payment.method.trim()
-        ? payment.method.trim()
-        : "Cash";
-    const recordedBy =
-      typeof payment.recordedBy === "string" ? payment.recordedBy.trim() : "";
-    const detail = [
-      money(amount),
-      method,
-      recordedBy ? `recorded by ${recordedBy}` : null,
-      receiptNumber ? `receipt ${receiptNumber}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    // Only the member's own linked login is notified; waived, deleted and
+    // zero-value payments produce no notice.
+    const notice = duesPaymentNotice(
+      member,
+      payment as unknown as RecordedDuesPayment,
+      receiptNumber,
+    );
+    if (!notice) return { queued: 0 };
+
+    const prefs = notificationPrefsIndex(
+      await ctx.db.query("notificationPrefs").collect(),
+    );
+    if (!wantsNotification(prefs, notice.address, "duesPayments")) {
+      return { queued: 0 };
+    }
 
     const subs = (await ctx.db.query("pushSubscriptions").collect()).filter(
-      (sub) => sub.email?.trim().toLowerCase() === address,
+      (sub) => sub.email?.trim().toLowerCase() === notice.address,
     );
     const pushes: PushTarget[] = subs.map((sub) => ({
       endpoint: sub.endpoint,
       p256dh: sub.p256dh,
       auth: sub.auth,
-      title: period
-        ? `Dues received · ${periodLabel(period)}`
-        : "Dues received",
-      body: detail,
+      title: notice.title,
+      body: notice.body,
       url: "/dashboard/dues",
     }));
 

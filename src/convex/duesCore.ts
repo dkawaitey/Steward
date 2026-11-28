@@ -402,6 +402,83 @@ export function owingInClass(
   return owing;
 }
 
+/** The fields of a recorded dues payment the notification is built from. */
+export interface RecordedDuesPayment {
+  amountPaid?: number;
+  waived?: boolean;
+  deletedAt?: number | null;
+  period?: string;
+  method?: string;
+  recordedBy?: string;
+}
+
+/** The device notification a recorded dues payment sends to its member. */
+export interface DuesPaymentNotice {
+  /** The member's linked login, normalised — the only device that receives it. */
+  address: string;
+  title: string;
+  body: string;
+}
+
+/**
+ * Whether a caller may notify about this member's payment.
+ *
+ * Org-level roles carry no class scope and may notify any class; a Class
+ * Leader is confined to their own. A member with no class matches no scope.
+ */
+export function paymentNoticeInScope(
+  classScope: string | null,
+  member: MemberRecord,
+): boolean {
+  return !classScope || member.className === classScope;
+}
+
+/**
+ * Build the notice for a recorded dues payment, or null when nothing is sent.
+ *
+ * Only the member's linked login receives it: that link is the one place the
+ * app decides who an account is, and the contact address on the record may
+ * belong to someone else. Waived, soft-deleted and zero-value payments send
+ * nothing, and every figure quoted comes from the payment record rather than
+ * from the caller.
+ */
+export function duesPaymentNotice(
+  member: MemberRecord,
+  payment: RecordedDuesPayment,
+  receiptNumber: string | null,
+): DuesPaymentNotice | null {
+  if (member.deletedAt) return null;
+  if (payment.deletedAt != null || payment.waived === true) return null;
+  const amount =
+    typeof payment.amountPaid === "number" ? payment.amountPaid : 0;
+  if (!(amount > 0)) return null;
+
+  const address = member.accountLinkedEmail?.trim().toLowerCase();
+  if (!address) return null;
+
+  const period = typeof payment.period === "string" ? payment.period : "";
+  const method =
+    typeof payment.method === "string" && payment.method.trim()
+      ? payment.method.trim()
+      : "Cash";
+  const recordedBy =
+    typeof payment.recordedBy === "string" ? payment.recordedBy.trim() : "";
+  const detail = [
+    money(amount),
+    method,
+    recordedBy ? `recorded by ${recordedBy}` : null,
+    receiptNumber ? `receipt ${receiptNumber}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    address,
+    title: period ? `Dues received · ${periodLabel(period)}` : "Dues received",
+    body: detail,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Record readers                                                      */
 /* ------------------------------------------------------------------ */
