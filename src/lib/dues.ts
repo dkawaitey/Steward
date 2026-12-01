@@ -7,6 +7,7 @@
  */
 
 import type { AppSettings, DuesPayment, Member } from "./db";
+import { normalizePosition } from "./roles";
 
 export type DuesStatus = "Paid" | "Partially Paid" | "Owing" | "Waived" | "Not Due";
 
@@ -81,6 +82,55 @@ export function duesReceiptFields(
     ...(member?.name ? { memberName: member.name } : {}),
     ...(member?.className ? { className: member.className } : {}),
   };
+}
+
+/** Positions that may also serve as Class Leader of their own class. */
+const DUAL_ROLE_POSITIONS = new Set(["Administrator", "Finance Head", "Treasurer"]);
+
+/** The member who leads a class, if one is on the register. */
+type LeaderCandidate = Pick<
+  Member,
+  "name" | "className" | "leadershipPosition" | "alsoClassLeader" | "deletedAt"
+>;
+
+/**
+ * The Class Leader of a class — the person who collects its dues.
+ *
+ * A dedicated Class Leader is preferred; an Administrator, Finance Head or
+ * Treasurer who also carries Class Leader duties for their class counts when no
+ * dedicated leader is on the register. Deleted members never lead.
+ */
+export function classLeaderFor<T extends LeaderCandidate>(
+  members: readonly T[],
+  className: string,
+): T | null {
+  if (!className) return null;
+  const leaders = members.filter((m) => {
+    if (m.deletedAt || m.className !== className) return false;
+    const position = normalizePosition(m.leadershipPosition);
+    if (position === "Class Leader") return true;
+    return m.alsoClassLeader === true && position !== null && DUAL_ROLE_POSITIONS.has(position);
+  });
+  if (leaders.length === 0) return null;
+  return (
+    leaders.find((m) => normalizePosition(m.leadershipPosition) === "Class Leader") ??
+    leaders[0]
+  );
+}
+
+/**
+ * The name printed as "Received by" on a class's dues receipt.
+ *
+ * Dues are received by the class's Class Leader even when an Administrator
+ * records the payment on the class's behalf, so the receipt credits the person
+ * who actually collected the money.
+ */
+export function classLeaderNameFor(
+  members: readonly LeaderCandidate[],
+  className: string,
+): string | null {
+  const leader = classLeaderFor(members, className);
+  return leader?.name.trim() || null;
 }
 
 /** The dues amount that applied to a given period (pesewas). */

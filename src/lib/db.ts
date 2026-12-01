@@ -24,7 +24,7 @@ import {
   type ClearPlan,
   type ClearRow,
 } from "@/convex/collectionLinks";
-import { duesReceiptFields, isBilledFor, periodLabel } from "./dues";
+import { classLeaderNameFor, duesReceiptFields, isBilledFor, periodLabel } from "./dues";
 import { officialName } from "./names";
 import { applyMemberPatch, describeMemberChanges } from "./member-patch";
 import { normalizeMember } from "./member-normalize";
@@ -1475,16 +1475,19 @@ export async function createDuesPayment(
   // Every cash payment automatically gets an official receipt (waived
   // periods are excused, so nothing is issued for them).
   if (!record.waived && record.amountPaid > 0) {
-    const member = membersStore
-      .getSnapshot()
-      .find((m) => m.id === record.memberId);
+    const members = membersStore.getSnapshot();
+    const member = members.find((m) => m.id === record.memberId);
+    // Dues are received by the class's Class Leader, even when an
+    // Administrator records the payment for the class. Fall back to whoever
+    // recorded it when the class has no leader on the register.
+    const receivedBy = classLeaderNameFor(members, member?.className ?? "");
     await createReceipt(
       {
         type: "Monthly Dues",
         particulars: `Monthly dues — ${periodLabel(record.period)}`,
         amount: record.amountPaid,
         date: record.paidAt,
-        receivedBy: record.recordedBy,
+        receivedBy: receivedBy ?? record.recordedBy,
         issuedBy: record.recordedBy,
         ...duesReceiptFields(record, member),
         duesPaymentId: record.id,
