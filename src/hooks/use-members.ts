@@ -3,7 +3,6 @@ import {
   activeMembers,
   getFirstAdminLoadedSnapshot,
   getFirstAdminSnapshot,
-  getLastSyncedSnapshot,
   getMembersLoadedSnapshot,
   getMembersSnapshot,
   subscribeFirstAdmin,
@@ -35,14 +34,6 @@ export function useMembersLoaded(): boolean {
     subscribeMembers,
     getMembersLoadedSnapshot,
     getMembersLoadedSnapshot,
-  );
-}
-
-export function useLastSynced(): number | null {
-  return useSyncExternalStore(
-    subscribeMembers,
-    getLastSyncedSnapshot,
-    getLastSyncedSnapshot,
   );
 }
 

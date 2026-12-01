@@ -67,7 +67,6 @@ export const autoInactivateDormantMembers = internalMutation({
           ...value,
           membershipStatus: "inactive",
           updatedAt: now,
-          dirty: true,
         },
       });
 

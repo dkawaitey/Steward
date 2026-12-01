@@ -42,7 +42,6 @@ export function applyMemberPatch(
     ...(patch.membershipStatus !== undefined
       ? { membershipStatusManual: true }
       : {}),
-    dirty: true,
     updatedAt: now,
   };
 }

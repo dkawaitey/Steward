@@ -826,8 +826,6 @@ export async function exportDatabase(): Promise<string> {
 
 export interface Member {
   id: string;
-  /** Canonical membership ID assigned by the Shepherd app. */
-  shepherdId: string;
   /** Membership ID, e.g. AD-1607-2026-001 (area + date joined + running number). */
   memberId: string;
   name: string;
@@ -860,9 +858,6 @@ export interface Member {
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
-  /** True when edited locally and waiting to be pushed back to Shepherd. */
-  dirty: boolean;
-  lastSyncedAt: number | null;
   /** Administrator who also serves as Class Leader of their class. */
   alsoClassLeader: boolean;
 }
@@ -879,10 +874,6 @@ export function getMembersLoadedSnapshot(): boolean {
   return membersStore.getLoaded();
 }
 
-export function getLastSyncedSnapshot(): number | null {
-  return null;
-}
-
 /** Hydrate members from Convex (called by DataBridge). */
 export function setMembersCache(rows: readonly Member[]): void {
   membersStore.setCache(rows.map(normalizeMember));
@@ -893,35 +884,6 @@ export function activeMembers(members: readonly Member[]): Member[] {
   return members
     .filter((m) => m.deletedAt === null)
     .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
- * Merge members pulled from Shepherd into the store. Matching is by the
- * canonical membership ID (`shepherdId`). Shepherd sync is currently
- * disabled — this is a no-op that always reports zero changes.
- */
-export async function mergeMembers(_incoming: Member[]): Promise<number> {
-  return 0;
-}
-
-/** Members edited locally that still need to be pushed to Shepherd. */
-export function collectDirtyMembers(): Member[] {
-  return [];
-}
-
-/** Mark a member as having local changes waiting to be pushed. */
-export async function markMemberDirty(_id: string): Promise<void> {
-  // Shepherd sync disabled — nothing to do.
-}
-
-/** Newest `updatedAt` already merged from Shepherd pushes, or null (none). */
-export async function getPushedMergeCursor(): Promise<number | null> {
-  return null;
-}
-
-/** Record that pushes up to `at` have been merged into the local roster. */
-export async function savePushedMergeCursor(_at: number): Promise<void> {
-  // Shepherd sync disabled — nothing to do.
 }
 
 /* ------------------------------------------------------------------ */
@@ -1179,7 +1141,6 @@ export async function createMember(
   const now = Date.now();
   const record: Member = {
     id: genId(),
-    shepherdId: memberId,
     memberId,
     name: input.name.trim(),
     gender: input.gender,
@@ -1198,8 +1159,6 @@ export async function createMember(
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
-    dirty: true,
-    lastSyncedAt: null,
     alsoClassLeader: input.alsoClassLeader ?? false,
   };
   await upsertRecord("members", record);
@@ -1278,7 +1237,6 @@ export async function setMemberStatus(
     ...existing,
     membershipStatus: status,
     membershipStatusManual: true,
-    dirty: true,
     updatedAt: Date.now(),
   };
   await upsertRecord("members", next);
@@ -1304,7 +1262,6 @@ export async function deleteMember(
   const next: Member = {
     ...existing,
     deletedAt: Date.now(),
-    dirty: true,
     updatedAt: Date.now(),
   };
   await upsertRecord("members", next);
@@ -1363,7 +1320,6 @@ export async function linkAccount(
     accountLinkedEmail: email,
     accountLinkedName: name,
     accountLinkedAt: Date.now(),
-    dirty: true,
     updatedAt: Date.now(),
   };
   await upsertRecord("members", next);
@@ -1386,7 +1342,6 @@ export async function unlinkAccount(memberId: string, actor: AuditActor): Promis
     accountLinkedEmail: null,
     accountLinkedName: null,
     accountLinkedAt: null,
-    dirty: true,
     updatedAt: Date.now(),
   };
   await upsertRecord("members", next);

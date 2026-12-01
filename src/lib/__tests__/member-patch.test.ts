@@ -18,7 +18,6 @@ import type { Member } from "../db";
 function member(overrides: Partial<Member> = {}): Member {
   return {
     id: "m1",
-    shepherdId: "MI-1607-2026-001",
     memberId: "MI-1607-2026-001",
     name: "Ama Serwaa",
     gender: "Female",
@@ -37,8 +36,6 @@ function member(overrides: Partial<Member> = {}): Member {
     createdAt: 1,
     updatedAt: 1,
     deletedAt: null,
-    dirty: false,
-    lastSyncedAt: null,
     alsoClassLeader: false,
     ...overrides,
   };
@@ -49,7 +46,6 @@ describe("applyMemberPatch — ministry position", () => {
     const next = applyMemberPatch(member(), { position: "Treasurer" }, 42);
     expect(next.leadershipPosition).toBe("Treasurer");
     expect(next.updatedAt).toBe(42);
-    expect(next.dirty).toBe(true);
   });
 
   it("never leaves a stray `position` key on the record", () => {

@@ -19,7 +19,6 @@ import type { Member } from "../db";
 function legacyMember(): Member {
   const base = {
     id: "m1",
-    shepherdId: "MI-1607-2026-001",
     memberId: "MI-1607-2026-001",
     name: "Ama Serwaa",
     gender: "Female",
@@ -34,8 +33,6 @@ function legacyMember(): Member {
     createdAt: 1,
     updatedAt: 1,
     deletedAt: null,
-    dirty: false,
-    lastSyncedAt: null,
   };
   return base as unknown as Member;
 }
