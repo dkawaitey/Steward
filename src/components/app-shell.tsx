@@ -433,26 +433,43 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function RestrictedAccess({ onSignOut }: { onSignOut: () => void }) {
+/**
+ * Shown to a signed-in account that is not yet linked to a member record.
+ *
+ * Deliberately spare: the account is known, so this is not a sign-in screen —
+ * it is a welcome that holds the door until an Administrator links the account.
+ * No account details, navigation or actions, so the same screen fits every
+ * device size.
+ */
+function NoAccessScreen() {
   return (
-    <div className="glass-card mx-auto flex max-w-md flex-col items-center gap-5 rounded-xl px-6 py-12 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full border border-warning/25 bg-warning/10">
-        <ShieldAlert className="size-5 text-warning" strokeWidth={1.75} />
+    <div className="flex min-h-dvh items-center justify-center bg-background px-6 py-16 text-foreground">
+      <div className="w-full max-w-lg text-center">
+        <h1 className="font-display text-4xl leading-none font-semibold tracking-tight text-balance sm:text-5xl">
+          No Access
+        </h1>
+
+        <div aria-hidden className="mx-auto mt-8 h-px w-12 bg-brass/60" />
+
+        <blockquote className="mt-8">
+          <p className="font-display text-lg leading-8 text-balance italic sm:text-xl sm:leading-9">
+            “For we are labourers together with God.”
+          </p>
+          <cite className="mt-3 block font-mono text-[10px] tracking-[0.22em] text-brass uppercase not-italic sm:text-xs">
+            1 Corinthians 3:9 (KJV)
+          </cite>
+        </blockquote>
+
+        <div className="mt-12 sm:mt-14">
+          <p className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
+            You are welcome here.
+          </p>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted-foreground sm:text-base">
+            We look forward to having you serve and grow with us. Your access
+            will be available once you are linked to the ministry.
+          </p>
+        </div>
       </div>
-      <div className="space-y-2">
-        <h2 className="text-xl font-semibold tracking-tight">
-          Your account isn&apos;t linked yet
-        </h2>
-        <p className="text-sm leading-6 text-muted-foreground">
-          Only the first account starts with access. Ask an Administrator to
-          link your login account to your member record — your ministry position
-          and class will then determine what you can see and manage.
-        </p>
-      </div>
-      <Button type="button" variant="outline" size="sm" onClick={onSignOut}>
-        <LogOut className="mr-2 size-3.5" />
-        Sign out
-      </Button>
     </div>
   );
 }
@@ -558,6 +575,18 @@ export default function AppShell() {
   };
 
   const name = user?.name ?? user?.email ?? "Finance staff";
+
+  // An unlinked account sees only the welcome. DataBridge stays mounted: it
+  // holds the members/first-admin subscriptions that resolve the role, so once
+  // an Administrator links the account the shell appears without a reload.
+  if (membersLoaded && firstAdminLoaded && user !== undefined && perms.role === "none") {
+    return (
+      <>
+        <DataBridge />
+        <NoAccessScreen />
+      </>
+    );
+  }
 
   const navPanel = (
     <NavItems perms={perms} onNavigate={() => setMobileOpen(false)} />
@@ -725,12 +754,10 @@ export default function AppShell() {
             <div className="mx-auto w-full max-w-6xl px-4 py-7 pb-[calc(5.25rem_+_env(safe-area-inset-bottom))] sm:px-6 lg:py-9 lg:pb-9">
               {/* The role is derived from the member directory *for this
                   account*, so the body waits for the user document too —
-                  otherwise a linked staffer would flash "no access" while it
-                  loads. */}
+                  otherwise a linked staffer would flash the welcome while it
+                  loads. Unlinked accounts never reach here (see above). */}
               {!membersLoaded || !firstAdminLoaded || user === undefined ? (
                 <PageLoading />
-              ) : perms.role === "none" ? (
-                <RestrictedAccess onSignOut={handleSignOut} />
               ) : (
                 <div key={location.pathname} className="animate-rise">
                   <Outlet />
