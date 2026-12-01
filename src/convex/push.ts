@@ -577,10 +577,15 @@ export const triggerDuesPayment = mutation({
     }));
 
     if (pushes.length > 0) {
+      // Quiet: this notice is for one member about their own payment, not a
+      // reminder or announcement, so it is delivered without a delivery entry
+      // in the audit log. Otherwise every recorded payment would add a row and
+      // bury the reminders a leader actually reads.
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
         source: `Dues payment recorded — ${member.name || notice.address}`,
         actorName: authz.name ?? authz.email ?? "Unknown",
+        quiet: true,
       });
     }
     return { queued: pushes.length };

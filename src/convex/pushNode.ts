@@ -13,11 +13,14 @@ import { deviceLabel, type DeliveryEntry } from "./pushCore";
  * because errors in scheduled actions are invisible to the caller.
  * Instead, return a result object with error information.
  *
- * Every attempt is also written to the audit trail (through the
- * `logDelivery` internal mutation): one line per device naming the member the
- * device belongs to, the device, and whether the push service accepted it.
+ * Reminders and announcements are also written to the audit trail (through
+ * the `logDelivery` internal mutation): one line per device naming the member
+ * the device belongs to, the device, and whether the push service accepted it.
  * That gives a leader an answer to "who actually got the reminder?" and the
- * failures the Audit Log's resend button works from.
+ * failures the Audit Log's resend button works from. Two kinds of send stay
+ * out of that trail: a single-member notice the caller marks `quiet` (recording
+ * a payment would otherwise bury the log in entries nobody reads), and devices
+ * the push service reports as gone (404/410), which are pruned instead.
  *
  * SECURITY: `internalAction`, never a client-callable action. Making it public
  * would let any caller push arbitrary notifications to arbitrary endpoints
@@ -45,8 +48,13 @@ export const deliverPushes = internalAction({
     actorName: v.optional(v.string()),
     /** True when this batch retries devices that failed earlier. */
     resend: v.optional(v.boolean()),
+    /**
+     * Deliver without writing an audit entry, for a notice aimed at one member
+     * (e.g. their own payment receipt) rather than a reminder or announcement.
+     */
+    quiet: v.optional(v.boolean()),
   },
-  handler: async (ctx, { pushes, source, actorName, resend }) => {
+  handler: async (ctx, { pushes, source, actorName, resend, quiet }) => {
     const publicKey = process.env.VAPID_PUBLIC_KEY;
     const privateKey = process.env.VAPID_PRIVATE_KEY;
 
@@ -123,20 +131,26 @@ export const deliverPushes = internalAction({
 
     // Write the per-device outcome to the audit trail. Best effort: a logging
     // problem must never turn into a "delivery failed" for the caller.
-    try {
-      await ctx.runMutation(internal.push.logDelivery, {
-        source: source?.trim() || "Push notifications",
-        actorName: actorName?.trim() || "Steward (scheduled)",
-        entries: results,
-        message: {
-          title: pushes[0].title,
-          body: pushes[0].body,
-          url: pushes[0].url,
-        },
-        resend: resend === true,
-      });
-    } catch (logErr) {
-      console.error("[steward] logDelivery failed:", logErr);
+    //
+    // Devices the push service no longer recognises (404/410) are left out:
+    // the subscription is pruned below, and a dead endpoint is not an outcome
+    // a leader can act on, so it would only clutter the log.
+    if (quiet !== true) {
+      try {
+        await ctx.runMutation(internal.push.logDelivery, {
+          source: source?.trim() || "Push notifications",
+          actorName: actorName?.trim() || "Steward (scheduled)",
+          entries: results.filter((entry) => entry.status !== "removed"),
+          message: {
+            title: pushes[0].title,
+            body: pushes[0].body,
+            url: pushes[0].url,
+          },
+          resend: resend === true,
+        });
+      } catch (logErr) {
+        console.error("[steward] logDelivery failed:", logErr);
+      }
     }
 
     // Prune dead subscriptions via a mutation (action can't write DB directly).
