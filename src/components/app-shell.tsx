@@ -25,6 +25,10 @@ import { toastFailure } from "@/lib/error-messages";
 
 import { DataBridge } from "@/components/data-bridge";
 import { Logo } from "@/components/Logo";
+import {
+  NoAccessScreen,
+  showsNoAccessScreen,
+} from "@/components/no-access-screen";
 import { PageLoading } from "@/components/page-loading";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -433,47 +437,6 @@ function BrandLockup({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/**
- * Shown to a signed-in account that is not yet linked to a member record.
- *
- * Deliberately spare: the account is known, so this is not a sign-in screen —
- * it is a welcome that holds the door until an Administrator links the account.
- * No account details, navigation or actions, so the same screen fits every
- * device size.
- */
-function NoAccessScreen() {
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-6 py-16 text-foreground">
-      <div className="w-full max-w-lg text-center">
-        <h1 className="font-display text-4xl leading-none font-semibold tracking-tight text-balance sm:text-5xl">
-          No Access
-        </h1>
-
-        <div aria-hidden className="mx-auto mt-8 h-px w-12 bg-brass/60" />
-
-        <blockquote className="mt-8">
-          <p className="font-display text-lg leading-8 text-balance italic sm:text-xl sm:leading-9">
-            “For we are labourers together with God.”
-          </p>
-          <cite className="mt-3 block font-mono text-[10px] tracking-[0.22em] text-brass uppercase not-italic sm:text-xs">
-            1 Corinthians 3:9 (KJV)
-          </cite>
-        </blockquote>
-
-        <div className="mt-12 sm:mt-14">
-          <p className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
-            You are welcome here.
-          </p>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted-foreground sm:text-base">
-            We look forward to having you serve and grow with us. Your access
-            will be available once you are linked to the ministry.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function OnlineIndicator() {
   const [online, setOnline] = useState(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
@@ -579,7 +542,12 @@ export default function AppShell() {
   // An unlinked account sees only the welcome. DataBridge stays mounted: it
   // holds the members/first-admin subscriptions that resolve the role, so once
   // an Administrator links the account the shell appears without a reload.
-  if (membersLoaded && firstAdminLoaded && user !== undefined && perms.role === "none") {
+  if (
+    showsNoAccessScreen(perms.role) &&
+    membersLoaded &&
+    firstAdminLoaded &&
+    user !== undefined
+  ) {
     return (
       <>
         <DataBridge />

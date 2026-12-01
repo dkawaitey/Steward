@@ -331,14 +331,7 @@ export default function DuesPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
-        <div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">
-            Monthly Dues
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Record payments and remind members who owe.
-          </p>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Monthly Dues</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-full font-mono text-xs sm:w-40">
