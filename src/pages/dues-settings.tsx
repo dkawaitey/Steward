@@ -63,6 +63,7 @@ export default function DuesSettingsPage() {
         effective,
         {
           name: perms.identityName,
+          fullName: perms.identityFullName,
           email: perms.identityEmail,
           memberId: perms.linkedMember?.id ?? null,
         },

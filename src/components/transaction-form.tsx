@@ -165,7 +165,9 @@ export function TransactionForm({
         notes: values.notes.trim(),
       };
       const issuedBy =
-        values.issuedBy.trim() || values.recordedBy.trim() || perms.identityName;
+        values.issuedBy.trim() ||
+        values.recordedBy.trim() ||
+        perms.identityFullName;
       if (transaction) {
         await updateTransaction(transaction.id, input);
         toast.success("Record updated", {
@@ -176,7 +178,8 @@ export function TransactionForm({
           { type, ...input },
           {
             actor: {
-              name: input.recordedBy || perms.identityName,
+              name: perms.identityName,
+              fullName: input.recordedBy || perms.identityFullName,
               email: perms.identityEmail,
               memberId: perms.linkedMember?.id ?? null,
             },

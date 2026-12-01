@@ -22,7 +22,6 @@ import {
   validateSubmissionTransition,
   enforceRecordClassScope,
   actorDisplayName,
-  firstName,
   type Ctx,
   type UserAuthz,
 } from "./authz";
@@ -617,13 +616,13 @@ export const upsert = mutation({
         // browser claimed.
         value = {
           ...(value as Record<string, unknown>),
+          // A stamped payment carries the whole name: it is printed on the
+          // official receipt the payment issues.
           recordedBy:
-            firstName(
-              typeof selfDuesMember.name === "string"
-                ? selfDuesMember.name
-                : null,
-            ) ??
-            firstName(authz.name) ??
+            (typeof selfDuesMember.name === "string"
+              ? selfDuesMember.name.trim()
+              : "") ||
+            (authz.name ?? "").trim() ||
             "Member",
         };
       }

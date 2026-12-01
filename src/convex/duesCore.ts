@@ -461,8 +461,13 @@ export function duesPaymentNotice(
     typeof payment.method === "string" && payment.method.trim()
       ? payment.method.trim()
       : "Cash";
+  // The payment record keeps the recorder's full name (it is stamped on the
+  // official receipt), but a notice names them the way the app does: first
+  // name only.
   const recordedBy =
-    typeof payment.recordedBy === "string" ? payment.recordedBy.trim() : "";
+    typeof payment.recordedBy === "string"
+      ? (payment.recordedBy.trim().split(/\s+/)[0] ?? "")
+      : "";
   const detail = [
     money(amount),
     method,

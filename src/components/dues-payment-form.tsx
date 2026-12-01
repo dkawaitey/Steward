@@ -117,6 +117,7 @@ export function DuesPaymentForm({
     try {
       const actor = {
         name: perms.identityName,
+        fullName: perms.identityFullName,
         email: perms.identityEmail,
         memberId: perms.linkedMember?.id ?? null,
       };
@@ -138,7 +139,7 @@ export function DuesPaymentForm({
             amountPaid: amount,
             method,
             paidAt,
-            recordedBy: perms.identityName,
+            recordedBy: perms.identityFullName,
             notes,
             waived,
           },

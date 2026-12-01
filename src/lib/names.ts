@@ -10,3 +10,15 @@ export function firstName(name?: string | null): string | null {
   const first = (name ?? "").trim().split(/\s+/)[0] ?? "";
   return first || null;
 }
+
+/**
+ * The name Steward keeps on official papers — receipts, submission stamps and
+ * the ledger's "recorded by" line. Those stay in full; only notifications,
+ * dues notices, delivery logs and the audit log's User column shorten it.
+ */
+export function officialName(
+  person: { name?: string | null; fullName?: string | null },
+  fallback = "Staff",
+): string {
+  return person.fullName?.trim() || person.name?.trim() || fallback;
+}

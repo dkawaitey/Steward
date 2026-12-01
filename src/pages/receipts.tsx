@@ -440,7 +440,7 @@ export default function ReceiptsPage() {
         transactions={transactions}
         submissions={submissions}
         receipts={receipts}
-        defaultIssuedBy={perms.identityName}
+        defaultIssuedBy={perms.identityFullName}
       />
 
       <AlertDialog
@@ -812,6 +812,7 @@ function GenerateReceiptDialog({
     try {
       const actor = {
         name: perms.identityName,
+        fullName: perms.identityFullName,
         email: perms.identityEmail,
         memberId: perms.linkedMember?.id ?? null,
       };
@@ -821,9 +822,9 @@ function GenerateReceiptDialog({
           particulars: computedParticulars.trim(),
           amount: computedAmount,
           date: new Date().toISOString().slice(0, 10),
-          receivedBy: receivedBy.trim() || perms.identityName,
+          receivedBy: receivedBy.trim() || perms.identityFullName,
           reference: computedReference,
-          issuedBy: issuedBy.trim() || perms.identityName,
+          issuedBy: issuedBy.trim() || perms.identityFullName,
           className: sourceSub?.className,
           transactionId: sourceTx?.id ?? null,
           submissionId: sourceSub?.id ?? null,

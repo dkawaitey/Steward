@@ -25,6 +25,7 @@ import {
   type ClearRow,
 } from "@/convex/collectionLinks";
 import { duesReceiptFields, isBilledFor, periodLabel } from "./dues";
+import { officialName } from "./names";
 import { applyMemberPatch, describeMemberChanges } from "./member-patch";
 import { normalizeMember } from "./member-normalize";
 import {
@@ -1718,7 +1719,7 @@ async function postSubmissionCollection(
       amount: submission.submittedAmount,
       date: today,
       counterparty: submissionIncomeCounterparty(submission),
-      recordedBy: actor.name,
+      recordedBy: officialName(actor),
       notes: `Class submission accepted — ${period}.`,
     },
     // The Class Submission receipt below is the official one for this
@@ -1732,9 +1733,9 @@ async function postSubmissionCollection(
         particulars: `Monthly class collection — ${submission.className} Class, ${period}`,
         amount: submission.submittedAmount,
         date: today,
-        receivedBy: actor.name,
+        receivedBy: officialName(actor),
         reference: tx.reference,
-        issuedBy: actor.name,
+        issuedBy: officialName(actor),
         className: submission.className,
         submissionId: submission.id,
         transactionId: tx.id,
@@ -1769,7 +1770,7 @@ export async function acceptSubmission(
   const next: Submission = {
     ...existing,
     status: "Accepted",
-    reviewedBy: actor.name,
+    reviewedBy: officialName(actor),
     reviewedAt: Date.now(),
     rejectionReason: null,
     updatedAt: Date.now(),
@@ -1909,7 +1910,7 @@ export async function draftLatePaymentSupplement(
       submittedAmount: payment.amountPaid,
       outstanding: Math.max(0, payment.amountDue - payment.amountPaid),
       notes: `Supplement to ${periodLabel(payment.period)} collection — ${member.name} (late member) · original ${reference}`,
-      submittedBy: actor.name,
+      submittedBy: officialName(actor),
       submittedAt: new Date().toISOString().slice(0, 10),
       supplementOf: original.id,
       supplementMemberId: member.id,
@@ -1932,7 +1933,7 @@ export async function rejectSubmission(
   const next: Submission = {
     ...existing,
     status: "Rejected",
-    reviewedBy: actor.name,
+    reviewedBy: officialName(actor),
     reviewedAt: Date.now(),
     rejectionReason: reason.trim(),
     updatedAt: Date.now(),
@@ -2182,7 +2183,7 @@ export async function changeDuesAmount(
     previousAmount: current.monthlyDues,
     newAmount,
     effectiveFrom,
-    changedBy: actor.name,
+    changedBy: officialName(actor),
     changedAt: Date.now(),
     reason: reason.trim() || "No reason given",
   };
@@ -2257,7 +2258,10 @@ export interface AuditEntry {
 }
 
 export interface AuditActor {
+  /** The short name used in the audit log, notices and delivery logs. */
   name: string;
+  /** The full name kept on official papers; falls back to `name`. */
+  fullName?: string | null;
   email?: string | null;
   memberId?: string | null;
 }

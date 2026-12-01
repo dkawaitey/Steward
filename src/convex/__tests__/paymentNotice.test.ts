@@ -51,7 +51,9 @@ describe("duesPaymentNotice", () => {
     expect(duesPaymentNotice(member(), payment(), "RCP-0007")).toEqual({
       address: "ama@example.com",
       title: "Dues received · March 2026",
-      body: "GHS 10.00 · Mobile Money · recorded by Kofi Mensah · receipt RCP-0007",
+      // The payment record keeps the full name for the receipt, but the
+      // notice names the recorder the way the app does: first name only.
+      body: "GHS 10.00 · Mobile Money · recorded by Kofi · receipt RCP-0007",
     });
   });
 

@@ -10,7 +10,10 @@ export interface SessionPermissions extends Permissions {
   linkedMember: Member | null;
   /** Always false — roles are derived only through explicit Admin linking. */
   needsLink: boolean;
+  /** The dashboard's short name (first name, then the account, then email). */
   identityName: string;
+  /** The full name kept on official papers (receipts, submissions, ledger). */
+  identityFullName: string;
   identityEmail: string | null;
   scopeLabel: string;
 }
@@ -67,6 +70,8 @@ export function usePermissions(): SessionPermissions {
       : undefined;
   const className = linkedMember?.className;
 
+  const accountName = (user?.name ?? "").trim();
+
   const perms = buildPermissions(
     position,
     className,
@@ -83,6 +88,13 @@ export function usePermissions(): SessionPermissions {
     identityName:
       firstName(linkedMember?.name) ||
       firstName(identityName) ||
+      identityEmail ||
+      "Staff",
+    // Official documents keep the whole name: a linked member's profile name,
+    // then the account name, and the email only when there is no name at all.
+    identityFullName:
+      (linkedMember?.name ?? "").trim() ||
+      accountName ||
       identityEmail ||
       "Staff",
     identityEmail,

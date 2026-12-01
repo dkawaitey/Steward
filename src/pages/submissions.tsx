@@ -776,6 +776,7 @@ export default function SubmissionsPage() {
                                 run(s.id, async () => {
                                   await submitSubmission(s.id, {
                                     name: perms.identityName,
+                                    fullName: perms.identityFullName,
                                     email: perms.identityEmail,
                                     memberId: perms.linkedMember?.id ?? null,
                                   });
@@ -835,6 +836,7 @@ export default function SubmissionsPage() {
                               onClick={() =>
                                 run(s.id, () => deleteSubmission(s.id, {
                                   name: perms.identityName,
+                                  fullName: perms.identityFullName,
                                   email: perms.identityEmail,
                                   memberId: perms.linkedMember?.id ?? null,
                                 }), "Draft moved to the recycle bin")
@@ -928,6 +930,7 @@ export default function SubmissionsPage() {
             () =>
               acceptSubmission(accepting.id, {
                 name: perms.identityName,
+                fullName: perms.identityFullName,
                 email: perms.identityEmail,
                 memberId: perms.linkedMember?.id ?? null,
               }, opts),
@@ -986,6 +989,7 @@ export default function SubmissionsPage() {
                 posting.id,
                 {
                   name: perms.identityName,
+                  fullName: perms.identityFullName,
                   email: perms.identityEmail,
                   memberId: perms.linkedMember?.id ?? null,
                 },
@@ -1007,6 +1011,7 @@ export default function SubmissionsPage() {
             () =>
               rejectSubmission(rejecting.id, {
                 name: perms.identityName,
+                fullName: perms.identityFullName,
                 email: perms.identityEmail,
                 memberId: perms.linkedMember?.id ?? null,
               }, reason),

@@ -107,11 +107,12 @@ export function SubmissionForm({
           submittedAmount: amount,
           outstanding: expected - amount,
           notes,
-          submittedBy: perms.identityName,
+          submittedBy: perms.identityFullName,
           submittedAt: new Date().toISOString().slice(0, 10),
         },
         {
           name: perms.identityName,
+          fullName: perms.identityFullName,
           email: perms.identityEmail,
           memberId: perms.linkedMember?.id ?? null,
         },

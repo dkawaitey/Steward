@@ -765,7 +765,7 @@ export default function Overview() {
         type={form.type}
         transaction={form.transaction}
         active={active}
-        defaultRecordedBy={perms.identityName}
+        defaultRecordedBy={perms.identityFullName}
       />
 
       <TransactionDetail
