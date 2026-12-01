@@ -25,7 +25,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useAllMembers } from "@/hooks/use-members";
 import { CLASSES, GENDERS, MINISTRY_POSITIONS } from "@/lib/constants";
-import { currentPeriod, periodLabel, shiftPeriod } from "@/lib/dues";
+import {
+  classLeaderFor,
+  countsAsClassLeader,
+  currentPeriod,
+  otherClassLeaders,
+  periodLabel,
+  shiftPeriod,
+} from "@/lib/dues";
 import { CLASS_LEADER_ELIGIBLE_ROLES, roleForPosition } from "@/lib/roles";
 import {
   createMember,
@@ -140,6 +147,37 @@ export function MemberForm({ open, onOpenChange, member, onSaved }: Props) {
       toast.error("Full name is required");
       return;
     }
+    // A class should have one Class Leader: two would make the "Received by"
+    // on its dues receipts ambiguous. The register still saves — the receipt
+    // already picks the same leader deterministically — but the person saving
+    // is told, so a duplicate role can be corrected.
+    const existingLeader = member
+      ? countsAsClassLeader(member) && member.className === form.className
+      : false;
+    const otherLeaders = existingLeader
+      ? []
+      : otherClassLeaders(allMembers, {
+          id: member?.id ?? null,
+          className: form.className,
+          leadershipPosition: form.position,
+          alsoClassLeader: form.alsoClassLeader,
+        });
+    const projected = [
+      ...allMembers.filter((m) => m.id !== member?.id),
+      {
+        id: member?.id ?? "pending",
+        memberId: member?.memberId ?? "",
+        name: form.name.trim(),
+        className: form.className,
+        leadershipPosition: form.position,
+        alsoClassLeader: form.alsoClassLeader ?? false,
+        createdAt: member?.createdAt ?? Date.now(),
+        deletedAt: null,
+      },
+    ];
+    const receiptLeader = otherLeaders.length
+      ? classLeaderFor(projected, form.className)
+      : null;
     setSaving(true);
     try {
       const actor = {
@@ -160,6 +198,13 @@ export function MemberForm({ open, onOpenChange, member, onSaved }: Props) {
             billedFrom < currentPeriod()
               ? `Dues billed from ${periodLabel(billedFrom)} — any month already accepted is topped up by a supplemental submission.`
               : `Dues billed from ${periodLabel(billedFrom)}.`,
+        });
+      }
+      if (receiptLeader) {
+        toast.warning(`${form.className} would have two Class Leaders`, {
+          description: `${otherLeaders.map((m) => m.name).join(", ")} already ${
+            otherLeaders.length === 1 ? "leads" : "lead"
+          } ${form.className}. Dues receipts will keep crediting ${receiptLeader.name} as "Received by" — edit the register if only one should lead.`,
         });
       }
       onSaved?.();

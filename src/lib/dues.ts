@@ -91,30 +91,100 @@ const DUAL_ROLE_POSITIONS = new Set(["Administrator", "Finance Head", "Treasurer
 type LeaderCandidate = Pick<
   Member,
   "name" | "className" | "leadershipPosition" | "alsoClassLeader" | "deletedAt"
->;
+> & {
+  id?: string;
+  memberId?: string;
+  createdAt?: number;
+};
+
+/**
+ * How strongly a member leads: a dedicated Class Leader (0) outranks an
+ * Administrator/Finance Head/Treasurer who also carries the duties (1).
+ */
+function leaderKind(member: {
+  leadershipPosition?: string | null;
+  alsoClassLeader?: boolean | null;
+}): 0 | 1 | null {
+  const position = normalizePosition(member.leadershipPosition);
+  if (position === "Class Leader") return 0;
+  if (member.alsoClassLeader === true && position !== null && DUAL_ROLE_POSITIONS.has(position)) {
+    return 1;
+  }
+  return null;
+}
+
+/** True when the member counts as a Class Leader of their class. */
+export function countsAsClassLeader(member: {
+  leadershipPosition?: string | null;
+  alsoClassLeader?: boolean | null;
+}): boolean {
+  return leaderKind(member) !== null;
+}
+
+/**
+ * Total order between two leaders of the same class, so a class with more than
+ * one leader always credits the same person: a dedicated Class Leader first,
+ * then the earliest registered, then membership ID and name as final
+ * tie-breakers. The order never depends on where a member sits in the list.
+ */
+function compareLeaders(a: LeaderCandidate, b: LeaderCandidate): number {
+  const kind = (leaderKind(a) ?? 2) - (leaderKind(b) ?? 2);
+  if (kind !== 0) return kind;
+  const registered = (a.createdAt ?? Number.MAX_SAFE_INTEGER) - (b.createdAt ?? Number.MAX_SAFE_INTEGER);
+  if (registered !== 0) return registered;
+  const id = (a.memberId ?? "").localeCompare(b.memberId ?? "");
+  if (id !== 0) return id;
+  return a.name.localeCompare(b.name);
+}
 
 /**
  * The Class Leader of a class — the person who collects its dues.
  *
  * A dedicated Class Leader is preferred; an Administrator, Finance Head or
  * Treasurer who also carries Class Leader duties for their class counts when no
- * dedicated leader is on the register. Deleted members never lead.
+ * dedicated leader is on the register. Deleted members never lead. When a class
+ * has more than one leader, the earliest registered is chosen (see
+ * `compareLeaders`), so the receipt's "Received by" never depends on the order
+ * the members happened to load in.
  */
 export function classLeaderFor<T extends LeaderCandidate>(
   members: readonly T[],
   className: string,
 ): T | null {
   if (!className) return null;
-  const leaders = members.filter((m) => {
-    if (m.deletedAt || m.className !== className) return false;
-    const position = normalizePosition(m.leadershipPosition);
-    if (position === "Class Leader") return true;
-    return m.alsoClassLeader === true && position !== null && DUAL_ROLE_POSITIONS.has(position);
-  });
+  const leaders = members.filter(
+    (m) => !m.deletedAt && m.className === className && leaderKind(m) !== null,
+  );
   if (leaders.length === 0) return null;
-  return (
-    leaders.find((m) => normalizePosition(m.leadershipPosition) === "Class Leader") ??
-    leaders[0]
+  return [...leaders].sort(compareLeaders)[0];
+}
+
+/** The fields that decide whether a member leads a class. */
+export interface ClassLeaderCandidate {
+  id?: string | null;
+  className: string;
+  leadershipPosition?: string | null;
+  alsoClassLeader?: boolean | null;
+}
+
+/**
+ * The other members who already lead the same class as `candidate`.
+ *
+ * Used to warn when a second Class Leader is saved for a class, since dues
+ * receipts can only credit one of them. The candidate itself is excluded, so
+ * editing an existing leader does not report a conflict with themselves.
+ */
+export function otherClassLeaders<T extends LeaderCandidate>(
+  members: readonly T[],
+  candidate: ClassLeaderCandidate,
+): T[] {
+  if (!candidate.className || leaderKind(candidate) === null) return [];
+  return members.filter(
+    (m) =>
+      !m.deletedAt &&
+      m.className === candidate.className &&
+      leaderKind(m) !== null &&
+      (candidate.id == null || m.id !== candidate.id),
   );
 }
 
