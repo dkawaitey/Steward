@@ -81,6 +81,9 @@ async function storeSubscription(
     endpoint: subscription.endpoint,
     p256dh: toBase64(subscription.getKey("p256dh")),
     auth: toBase64(subscription.getKey("auth")),
+    // Lets the delivery log name the device ("Chrome · Android") instead of
+    // showing an anonymous endpoint.
+    userAgent: navigator.userAgent,
   });
   return true;
 }

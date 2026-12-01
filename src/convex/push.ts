@@ -1,6 +1,6 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import {
   canEditCollection,
@@ -42,6 +42,12 @@ import {
   MONTHLY_REPORT_SCHEDULE,
   type MonthlyReportRun,
 } from "./reportCore";
+import {
+  deviceLabel,
+  formatDeliveryReason,
+  summariseDelivery,
+  type DeliveryEntry,
+} from "./pushCore";
 
 /**
  * Web-push notifications for Steward.
@@ -79,6 +85,10 @@ interface PushTarget {
   title: string;
   body: string;
   url: string;
+  /** The member the device belongs to, so the delivery log can name them. */
+  memberName?: string;
+  /** e.g. "Chrome · Android"; derived from the endpoint when absent. */
+  device?: string;
 }
 
 interface EmailTarget {
@@ -184,6 +194,9 @@ export const saveSubscription = mutation({
     endpoint: v.string(),
     p256dh: v.string(),
     auth: v.string(),
+    // Stored so the delivery log can say which device a reminder reached
+    // ("Chrome · Android") instead of a bare endpoint URL.
+    userAgent: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
@@ -195,11 +208,13 @@ export const saveSubscription = mutation({
       .query("pushSubscriptions")
       .withIndex("by_endpoint", (q) => q.eq("endpoint", args.endpoint))
       .first();
+    const userAgent = args.userAgent?.replace(/\s+/g, " ").trim().slice(0, 300);
     const fields = {
       userId: userId as unknown as string,
       email: user?.email,
       p256dh: args.p256dh,
       auth: args.auth,
+      ...(userAgent ? { userAgent } : {}),
     };
     if (existing) {
       await ctx.db.patch(existing._id, fields);
@@ -370,6 +385,8 @@ export const triggerDuesReminder = mutation({
       );
     }
 
+    const actor = await ctx.db.get(userId);
+    const actorName = actor?.name ?? actor?.email ?? "Class leader";
     const members = await loadMembers(ctx);
 
     // Recompute each member's balance from the actual dues records at send
@@ -405,6 +422,8 @@ export const triggerDuesReminder = mutation({
         title: args.title,
         body: args.body,
         url: args.url ?? "/dashboard/dues",
+        memberName: member.name || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
       });
     }
 
@@ -457,7 +476,11 @@ export const triggerDuesReminder = mutation({
       await ctx.scheduler.runAfter(
         0,
         internal.pushNode.deliverPushes,
-        { pushes },
+        {
+          pushes,
+          source: `${label} dues reminders (sent by ${actorName})`,
+          actorName,
+        },
       );
     }
     if (emails.length > 0 || sms.length > 0) {
@@ -549,11 +572,15 @@ export const triggerDuesPayment = mutation({
       title: notice.title,
       body: notice.body,
       url: "/dashboard/dues",
+      memberName: member.name || notice.address,
+      device: deviceLabel(sub.userAgent, sub.endpoint),
     }));
 
     if (pushes.length > 0) {
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
+        source: `Dues payment recorded — ${member.name || notice.address}`,
+        actorName: authz.name ?? authz.email ?? "Unknown",
       });
     }
     return { queued: pushes.length };
@@ -581,6 +608,8 @@ export const triggerDuesChanged = mutation({
         "Only an Administrator or Finance Head can announce dues changes.",
       );
     }
+    const actor = await ctx.db.get(userId);
+    const actorName = actor?.name ?? actor?.email ?? "Unknown";
 
     const prefs = notificationPrefsIndex(
       await ctx.db.query("notificationPrefs").collect(),
@@ -588,6 +617,8 @@ export const triggerDuesChanged = mutation({
     const subs = (await ctx.db.query("pushSubscriptions").collect()).filter(
       (sub) => wantsNotification(prefs, sub.email, "duesChanges"),
     );
+    const members = await loadMembers(ctx);
+    const settings = await loadSettings(ctx);
     const pushes: PushTarget[] = subs.map((sub) => ({
       endpoint: sub.endpoint,
       p256dh: sub.p256dh,
@@ -595,14 +626,17 @@ export const triggerDuesChanged = mutation({
       title: args.title,
       body: args.body,
       url: args.url ?? "/dashboard/dues-settings",
+      memberName:
+        memberByEmail(members, sub.email)?.name ||
+        sub.email ||
+        "Unknown member",
+      device: deviceLabel(sub.userAgent, sub.endpoint),
     }));
 
     // Email the same news to ministry accounts. Email needs no device opt-in,
     // so an account holder is reached even when notifications are off — the
     // audience is role-based (anyone with a linked sign-in) rather than
     // device-based, and the message is rendered from the escaped template.
-    const members = await loadMembers(ctx);
-    const settings = await loadSettings(ctx);
     const ministry = resolveMinistryName(settings);
     const emails: EmailTarget[] = [];
     const seen = new Set<string>();
@@ -627,7 +661,11 @@ export const triggerDuesChanged = mutation({
     }
 
     if (pushes.length > 0) {
-      await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, { pushes });
+      await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
+        pushes,
+        source: "Dues settings changed",
+        actorName,
+      });
     }
     if (emails.length > 0) {
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
@@ -636,5 +674,184 @@ export const triggerDuesChanged = mutation({
       });
     }
     return { queued: pushes.length, emails: emails.length };
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Delivery log and resend                                             */
+/* ------------------------------------------------------------------ */
+
+/** A device a push service refused, kept so the log can offer a resend. */
+interface DeliveryFailure {
+  endpoint: string;
+  memberName: string;
+  device?: string;
+  error?: string;
+}
+
+/**
+ * Record the outcome of a push batch in the audit trail.
+ *
+ * Written by `pushNode.deliverPushes` once delivery has been attempted, so the
+ * entry reflects what actually happened rather than what was queued: one line
+ * per device naming the member it belongs to. The failed endpoints and the
+ * message are stored in `delivery` so the Audit Log can retry them.
+ *
+ * SECURITY: `internalMutation` — only the delivery action schedules it.
+ */
+export const logDelivery = internalMutation({
+  args: {
+    source: v.string(),
+    actorName: v.string(),
+    entries: v.array(
+      v.object({
+        memberName: v.string(),
+        device: v.string(),
+        endpoint: v.string(),
+        status: v.union(
+          v.literal("delivered"),
+          v.literal("failed"),
+          v.literal("removed"),
+        ),
+        error: v.optional(v.string()),
+      }),
+    ),
+    message: v.object({
+      title: v.string(),
+      body: v.string(),
+      url: v.string(),
+    }),
+    resend: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const entries = args.entries as DeliveryEntry[];
+    if (entries.length === 0) return { logged: false };
+
+    const now = Date.now();
+    const counts = summariseDelivery(entries);
+    const failures: DeliveryFailure[] = entries
+      .filter((entry) => entry.status !== "delivered")
+      .map((entry) => ({
+        endpoint: entry.endpoint,
+        memberName: entry.memberName,
+        ...(entry.device ? { device: entry.device } : {}),
+        ...(entry.error ? { error: entry.error } : {}),
+      }));
+    const id = `audit-push-${now}-${Math.random().toString(36).slice(2, 8)}`;
+
+    await ctx.db.insert("records", {
+      collection: "audit",
+      id,
+      value: {
+        id,
+        action: args.resend
+          ? "PUSH NOTIFICATIONS RESENT"
+          : "PUSH NOTIFICATIONS DELIVERED",
+        module: "notifications",
+        actorName: args.actorName,
+        actorEmail: null,
+        memberId: null,
+        recordId: null,
+        timestamp: now,
+        previous: `${counts.total} device(s)`,
+        next: `${counts.delivered} delivered · ${counts.failed} failed · ${counts.removed} removed`,
+        reason: formatDeliveryReason(args.source, entries),
+        delivery: {
+          source: args.source,
+          message: args.message,
+          failures,
+          resend: args.resend === true,
+        },
+      },
+    });
+
+    return { logged: true, id, ...counts };
+  },
+});
+
+/**
+ * Retry the devices that failed in an earlier delivery.
+ *
+ * The failed endpoints and the original message come from the audit entry the
+ * delivery action wrote, so a resend says exactly what the first attempt said
+ * — never anything a client supplies. Devices that have since unsubscribed are
+ * dropped, and the retry is logged as its own entry ("… RESENT") so the trail
+ * shows two attempts rather than overwriting the first.
+ */
+export const resendFailedPushes = mutation({
+  args: { auditId: v.string() },
+  handler: async (ctx, { auditId }) => {
+    const authz = await getUserAuthz(ctx);
+    if (!canEditCollection(authz, "dues")) {
+      throw new ConvexError(
+        "Your role cannot resend dues reminders.",
+      );
+    }
+
+    const row = await ctx.db
+      .query("records")
+      .withIndex("by_collection_id", (q) =>
+        q.eq("collection", "audit").eq("id", auditId),
+      )
+      .first();
+    const value = row?.value as
+      | {
+          delivery?: {
+            message?: { title?: unknown; body?: unknown; url?: unknown };
+            failures?: unknown;
+          };
+        }
+      | undefined;
+    const delivery = value?.delivery;
+    const message = delivery?.message;
+    const title = typeof message?.title === "string" ? message.title : null;
+    const body = typeof message?.body === "string" ? message.body : null;
+    const url =
+      typeof message?.url === "string" && message.url
+        ? message.url
+        : "/dashboard/dues";
+    const failures: DeliveryFailure[] = Array.isArray(delivery?.failures)
+      ? (delivery.failures as DeliveryFailure[]).filter(
+          (failure) =>
+            typeof failure?.endpoint === "string" && failure.endpoint !== "",
+        )
+      : [];
+    if (!title || !body || failures.length === 0) {
+      throw new ConvexError("That log entry has no failed devices to resend to.");
+    }
+
+    // Only devices still subscribed can be retried; a pruned or revoked
+    // subscription would fail again and pollute the new log entry.
+    const subs = await ctx.db.query("pushSubscriptions").collect();
+    const byEndpoint = new Map(subs.map((sub) => [sub.endpoint, sub]));
+    const pushes: PushTarget[] = [];
+    for (const failure of failures) {
+      const sub = byEndpoint.get(failure.endpoint);
+      if (!sub) continue;
+      pushes.push({
+        endpoint: sub.endpoint,
+        p256dh: sub.p256dh,
+        auth: sub.auth,
+        title,
+        body,
+        url,
+        memberName: failure.memberName || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
+      });
+    }
+    if (pushes.length === 0) {
+      throw new ConvexError(
+        "Those devices have unsubscribed since the reminder went out, so there is nothing to resend to.",
+      );
+    }
+
+    await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
+      pushes,
+      source: `Resend of ${auditId}`,
+      actorName: authz.name ?? authz.email ?? "Unknown",
+      resend: true,
+    });
+
+    return { queued: pushes.length };
   },
 });

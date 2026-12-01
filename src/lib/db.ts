@@ -2239,6 +2239,21 @@ export interface AuditEntry {
   next?: string | null;
   reason?: string | null;
   timestamp: number;
+  /**
+   * Present on push-delivery entries: the message that was sent and the
+   * devices the push service refused, so the log can offer a resend.
+   */
+  delivery?: {
+    source?: string;
+    message?: { title: string; body: string; url: string };
+    failures?: {
+      endpoint: string;
+      memberName?: string;
+      device?: string;
+      error?: string;
+    }[];
+    resend?: boolean;
+  } | null;
 }
 
 export interface AuditActor {

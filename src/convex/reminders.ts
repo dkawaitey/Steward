@@ -41,6 +41,7 @@ import {
   type AutomationRecord,
 } from "./duesCore";
 import { renderDuesReminderEmail } from "./emailTemplates";
+import { deviceLabel } from "./pushCore";
 import {
   notificationPrefsIndex,
   preferenceAddress,
@@ -54,6 +55,8 @@ interface PushTarget {
   title: string;
   body: string;
   url: string;
+  memberName?: string;
+  device?: string;
 }
 
 interface EmailTarget {
@@ -120,6 +123,8 @@ export const runWeeklyDuesReminders = internalMutation({
         title: `${ministry} — Dues reminder`,
         body: `${label} dues are outstanding.${instructions ? ` ${instructions}` : ""}`,
         url: "/dashboard/dues",
+        memberName: member.name || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
       });
     }
 
@@ -158,6 +163,8 @@ export const runWeeklyDuesReminders = internalMutation({
     if (pushes.length > 0) {
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
+        source: `${label} dues reminders (scheduled)`,
+        actorName: "Steward (scheduled)",
       });
     }
     if (emails.length > 0) {

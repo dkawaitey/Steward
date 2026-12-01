@@ -2,8 +2,9 @@
 
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import webpush from "web-push";
+import { deviceLabel, type DeliveryEntry } from "./pushCore";
 
 /**
  * Node-runtime delivery for Steward push notifications.
@@ -11,6 +12,12 @@ import webpush from "web-push";
  * Called via ctx.scheduler.runAfter from mutations — must NEVER throw,
  * because errors in scheduled actions are invisible to the caller.
  * Instead, return a result object with error information.
+ *
+ * Every attempt is also written to the audit trail (through the
+ * `logDelivery` internal mutation): one line per device naming the member the
+ * device belongs to, the device, and whether the push service accepted it.
+ * That gives a leader an answer to "who actually got the reminder?" and the
+ * failures the Audit Log's resend button works from.
  *
  * SECURITY: `internalAction`, never a client-callable action. Making it public
  * would let any caller push arbitrary notifications to arbitrary endpoints
@@ -26,10 +33,20 @@ export const deliverPushes = internalAction({
         title: v.string(),
         body: v.string(),
         url: v.string(),
+        /** The member this device belongs to, for the delivery log. */
+        memberName: v.optional(v.string()),
+        /** e.g. "Chrome · Android"; derived from the endpoint when absent. */
+        device: v.optional(v.string()),
       }),
     ),
+    /** What triggered this batch, e.g. "2026-11 dues reminders (scheduled)". */
+    source: v.optional(v.string()),
+    /** Who to attribute the audit entry to. */
+    actorName: v.optional(v.string()),
+    /** True when this batch retries devices that failed earlier. */
+    resend: v.optional(v.boolean()),
   },
-  handler: async (ctx, { pushes }) => {
+  handler: async (ctx, { pushes, source, actorName, resend }) => {
     const publicKey = process.env.VAPID_PUBLIC_KEY;
     const privateKey = process.env.VAPID_PRIVATE_KEY;
 
@@ -58,10 +75,13 @@ export const deliverPushes = internalAction({
     );
 
     const dead: string[] = [];
+    const results: DeliveryEntry[] = [];
     let sent = 0;
     let lastError: string | null = null;
 
     for (const p of pushes) {
+      const memberName = p.memberName?.trim() || "Unknown member";
+      const device = p.device?.trim() || deviceLabel(null, p.endpoint);
       try {
         await webpush.sendNotification(
           { endpoint: p.endpoint, keys: { p256dh: p.p256dh, auth: p.auth } },
@@ -69,16 +89,54 @@ export const deliverPushes = internalAction({
           { TTL: 60 * 60 * 24 },
         );
         sent++;
+        results.push({
+          memberName,
+          device,
+          endpoint: p.endpoint,
+          status: "delivered",
+        });
       } catch (error: unknown) {
         const code = (error as { statusCode?: number })?.statusCode;
         const msg = (error as { message?: string })?.message || String(error);
         if (code === 404 || code === 410) {
           dead.push(p.endpoint);
+          results.push({
+            memberName,
+            device,
+            endpoint: p.endpoint,
+            status: "removed",
+            error: `HTTP ${code}`,
+          });
         } else {
           lastError = `Push delivery failed (HTTP ${code ?? "?"}): ${msg}`;
           console.error("[steward] deliverPushes:", lastError);
+          results.push({
+            memberName,
+            device,
+            endpoint: p.endpoint,
+            status: "failed",
+            error: `HTTP ${code ?? "?"}: ${msg}`.slice(0, 200),
+          });
         }
       }
+    }
+
+    // Write the per-device outcome to the audit trail. Best effort: a logging
+    // problem must never turn into a "delivery failed" for the caller.
+    try {
+      await ctx.runMutation(internal.push.logDelivery, {
+        source: source?.trim() || "Push notifications",
+        actorName: actorName?.trim() || "Steward (scheduled)",
+        entries: results,
+        message: {
+          title: pushes[0].title,
+          body: pushes[0].body,
+          url: pushes[0].url,
+        },
+        resend: resend === true,
+      });
+    } catch (logErr) {
+      console.error("[steward] logDelivery failed:", logErr);
     }
 
     // Prune dead subscriptions via a mutation (action can't write DB directly).

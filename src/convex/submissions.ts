@@ -67,6 +67,8 @@ interface EmailTarget {
   html: string;
 }
 
+import { deviceLabel } from "./pushCore";
+
 interface PushTarget {
   endpoint: string;
   p256dh: string;
@@ -74,6 +76,10 @@ interface PushTarget {
   title: string;
   body: string;
   url: string;
+  /** The member the device belongs to, so the delivery log can name them. */
+  memberName?: string;
+  /** e.g. "Chrome · Android"; derived from the endpoint when absent. */
+  device?: string;
 }
 
 /**
@@ -162,7 +168,12 @@ async function schedulePush(
   }
   // Schedule async delivery — await so we know the scheduler accepted it.
   try {
-    await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, { pushes });
+    await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
+      pushes,
+      // The notification's own title names the event in the delivery log.
+      source: pushes[0]?.title ?? "Submission notification",
+      actorName: "Steward (submission alert)",
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[steward] submissions.schedulePush: scheduler error:", msg);
@@ -314,6 +325,8 @@ export const submissionSubmitted = mutation({
         title: "New submission awaiting review",
         body: `${args.submittedBy} submitted ${args.className} Class — GHS ${(args.submittedAmount / 100).toFixed(2)} for ${args.period}.`,
         url: "/dashboard/submissions",
+        memberName: member.name || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
       });
     }
 
@@ -383,6 +396,8 @@ export const submissionAccepted = mutation({
         title: `Submission accepted — ${args.className} Class`,
         body: `Your ${args.className} Class submission for ${args.period} (GHS ${(args.submittedAmount / 100).toFixed(2)}) has been accepted.`,
         url: "/dashboard/submissions",
+        memberName: member.name || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
       });
     }
 
@@ -457,6 +472,8 @@ export const submissionRejected = mutation({
         title: `Submission rejected — ${args.className} Class`,
         body: `Your ${args.className} Class submission for ${args.period} was rejected. Reason: ${args.rejectionReason}`,
         url: "/dashboard/submissions",
+        memberName: member.name || sub.email || "Unknown member",
+        device: deviceLabel(sub.userAgent, sub.endpoint),
       });
     }
 
