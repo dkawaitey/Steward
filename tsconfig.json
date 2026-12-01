@@ -5,7 +5,9 @@
     { "path": "./tsconfig.node.json" }
   ],
   "compilerOptions": {
-    "baseUrl": ".",
+    /* Paths are resolved relative to this file; `baseUrl` is not set because
+       Bun resolves bare specifiers against it, which made `convex` resolve to
+       the project's convex.json instead of the package. */
     "paths": {
       "@/*": ["./src/*"]
     }

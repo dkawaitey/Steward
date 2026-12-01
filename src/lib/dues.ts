@@ -222,6 +222,80 @@ export function duesAmountFor(period: string, settings: AppSettings): number {
   return amount;
 }
 
+/**
+ * Consecutive recorded dues periods a dormant member must cover to come back.
+ *
+ * The automatic dormancy rule (`convex/duesMaintenance.ts`) puts a member out
+ * after three whole months with no record at all, so the way back is the same
+ * three months — this time covered by a payment (or a waiver). One payment on
+ * top of months with nothing recorded is not enough; the streak has to reach
+ * back from the payment being recorded.
+ */
+export const REACTIVATION_PAY_COUNT = 3;
+
+/**
+ * The consecutive recorded periods ending at `endPeriod`, newest first.
+ *
+ * Walks back from `endPeriod` and stops at the first month with no record, at
+ * the member's own first billed period, or at the lookback limit. A waived
+ * period counts as recorded (the member was excused, not forgotten), and a
+ * recycle-bin payment does not count at all.
+ */
+export function consecutiveRecordedPeriods(
+  member: Pick<Member, "id" | "duesStartPeriod">,
+  payments: readonly Pick<DuesPayment, "memberId" | "period" | "deletedAt">[],
+  endPeriod: string,
+  options: { maxPeriods?: number } = {},
+): string[] {
+  const limit = options.maxPeriods ?? 12;
+  const recorded = new Set<string>();
+  for (const payment of payments) {
+    if (!payment) continue;
+    if (payment.memberId !== member.id) continue;
+    if (payment.deletedAt !== null) continue;
+    if (!payment.period) continue;
+    recorded.add(payment.period);
+  }
+
+  const covered: string[] = [];
+  let period = endPeriod;
+  for (let i = 0; i < limit; i++) {
+    if (member.duesStartPeriod && period < member.duesStartPeriod) break;
+    if (!recorded.has(period)) break;
+    covered.push(period);
+    period = shiftPeriod(period, -1);
+  }
+  return covered;
+}
+
+/**
+ * Whether recording dues brings an inactive member back to the register.
+ *
+ * The automatic dormancy rule is what puts a member out, and a manual decision
+ * always wins: someone an Administrator deactivated by hand stays inactive
+ * until that same button puts them back. A member the automation put out comes
+ * back once `REACTIVATION_PAY_COUNT` consecutive periods are recorded, ending
+ * with the period just paid — otherwise nothing would ever bring them back,
+ * since their months are not expected and no one would be asked to pay for
+ * them.
+ */
+export function reactivatesOnPayment(
+  member: Pick<
+    Member,
+    "id" | "duesStartPeriod" | "membershipStatus" | "membershipStatusManual" | "deletedAt"
+  >,
+  payments: readonly Pick<DuesPayment, "memberId" | "period" | "deletedAt">[],
+  period: string,
+): boolean {
+  if (member.deletedAt !== null) return false;
+  if (member.membershipStatus !== "inactive") return false;
+  if (member.membershipStatusManual === true) return false;
+  const covered = consecutiveRecordedPeriods(member, payments, period, {
+    maxPeriods: REACTIVATION_PAY_COUNT,
+  });
+  return covered.length >= REACTIVATION_PAY_COUNT;
+}
+
 export interface DuesRow {
   member: Member;
   /** Amount due for the period (pesewas). */

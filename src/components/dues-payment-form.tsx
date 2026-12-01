@@ -32,7 +32,14 @@ import {
   type DuesPayment,
   type Member,
 } from "@/lib/db";
-import { duesAmountFor, PAYMENT_METHODS, periodLabel } from "@/lib/dues";
+import {
+  consecutiveRecordedPeriods,
+  duesAmountFor,
+  PAYMENT_METHODS,
+  periodLabel,
+  REACTIVATION_PAY_COUNT,
+  shiftPeriod,
+} from "@/lib/dues";
 import { notifyDuesPaymentRecorded } from "@/lib/push";
 
 interface Props {
@@ -42,6 +49,8 @@ interface Props {
   defaultMemberId?: string;
   period: string;
   settings: AppSettings;
+  /** Every dues payment on the page, used to show reactivation progress. */
+  payments: DuesPayment[];
   /** Existing payment when correcting; null when recording. */
   payment: DuesPayment | null;
   /**
@@ -65,6 +74,7 @@ export function DuesPaymentForm({
   defaultMemberId,
   period,
   settings,
+  payments,
   payment,
   selfOnly = false,
   onSaved,
@@ -72,13 +82,16 @@ export function DuesPaymentForm({
   const perms = usePermissions();
   const [saving, setSaving] = useState(false);
   const due = useMemo(() => duesAmountFor(period, settings), [period, settings]);
-  const active = useMemo(
-    () =>
-      members.filter((m) =>
-        selfOnly ? m.id === defaultMemberId : m.membershipStatus === "active",
-      ),
-    [members, selfOnly, defaultMemberId],
-  );
+  // Inactive members stay selectable: recording their dues is the only way a
+  // member the dormancy rule put out gets back on the register. Active members
+  // come first, because paying for an inactive one is the exception.
+  const selectable = useMemo(() => {
+    const list = members.filter((m) =>
+      m.deletedAt === null && (selfOnly ? m.id === defaultMemberId : true),
+    );
+    const rank = (m: Member) => (m.membershipStatus === "active" ? 0 : 1);
+    return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  }, [members, selfOnly, defaultMemberId]);
 
   const [memberId, setMemberId] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
@@ -97,7 +110,7 @@ export function DuesPaymentForm({
       setNotes(payment.notes);
       setWaived(!!payment.waived);
     } else {
-      setMemberId(defaultMemberId ?? active[0]?.id ?? "");
+      setMemberId(defaultMemberId ?? selectable[0]?.id ?? "");
       setAmountPaid((due / 100).toFixed(2));
       setMethod("Cash");
       setPaidAt(new Date().toISOString().slice(0, 10));
@@ -106,6 +119,22 @@ export function DuesPaymentForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, payment, defaultMemberId, due]);
+
+  const selectedMember = selectable.find((m) => m.id === memberId);
+
+  // How many months before this one are already covered, so the note under the
+  // picker says whether saving this payment is what brings a dormant member
+  // back. The month being recorded is counted separately: its row does not
+  // exist yet while recording, and already exists while correcting.
+  const priorCovered = useMemo(() => {
+    if (!selectedMember || selectedMember.membershipStatus !== "inactive") return 0;
+    return consecutiveRecordedPeriods(
+      selectedMember,
+      payments,
+      shiftPeriod(period, -1),
+      { maxPeriods: REACTIVATION_PAY_COUNT },
+    ).length;
+  }, [selectedMember, payments, period]);
 
   const handleSave = async () => {
     const amount = parseCedis(amountPaid);
@@ -205,13 +234,25 @@ export function DuesPaymentForm({
                 <SelectValue placeholder="Select member" />
               </SelectTrigger>
               <SelectContent>
-                {active.map((m) => (
+                {selectable.map((m) => (
                   <SelectItem key={m.id} value={m.id}>
                     {m.name} · {m.className || "No class"}
+                    {m.membershipStatus === "inactive" ? " · inactive" : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedMember?.membershipStatus === "inactive" && (
+              <p className="text-xs text-muted-foreground">
+                {selectedMember.membershipStatusManual
+                  ? "Inactive — set by hand, so only an Administrator can put them back on the active register."
+                  : waived
+                    ? `Inactive — a waiver records the period, but reactivation needs ${REACTIVATION_PAY_COUNT} consecutive recorded periods.`
+                    : priorCovered > 0
+                      ? `Inactive — ${priorCovered} of ${REACTIVATION_PAY_COUNT} consecutive periods already covered. This payment makes ${Math.min(priorCovered + 1, REACTIVATION_PAY_COUNT)}${priorCovered + 1 >= REACTIVATION_PAY_COUNT ? " and returns them to the active register" : ""}.`
+                      : `Inactive — ${REACTIVATION_PAY_COUNT} consecutive recorded periods are needed to return to the active register; this payment is the first.`}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

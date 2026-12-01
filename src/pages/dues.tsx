@@ -657,10 +657,12 @@ export default function DuesPage() {
                           <StatusBadge
                             status={r.status}
                             label={
-                              r.member.duesStartPeriod &&
-                              period < r.member.duesStartPeriod
-                                ? "Not billed"
-                                : r.status
+                              r.member.membershipStatus !== "active"
+                                ? "Inactive"
+                                : r.member.duesStartPeriod &&
+                                    period < r.member.duesStartPeriod
+                                  ? "Not billed"
+                                  : r.status
                             }
                           />
                         </TableCell>
@@ -705,6 +707,7 @@ export default function DuesPage() {
         defaultMemberId={payMember?.id ?? selfMember?.id}
         period={period}
         settings={settings}
+        payments={scopedPayments}
         payment={payPayment}
         selfOnly={!!selfMember && !perms.canEdit("dues")}
       />

@@ -180,6 +180,52 @@ export function consecutiveMissedPeriods(
 /** Consecutive missed periods before a member is automatically inactive. */
 export const AUTO_INACTIVE_MISSED_PERIODS = 3;
 
+/**
+ * Consecutive recorded periods a dormant member must cover to be reactivated.
+ *
+ * The mirror of `REACTIVATION_PAY_COUNT` in `src/lib/dues.ts`: dormancy costs
+ * three whole months with no record, and coming back takes the same three
+ * months covered. The server applies the rule itself when a payment is written
+ * (`data.ts`), so it does not depend on the client having done the arithmetic.
+ */
+export const REACTIVATION_PAY_COUNT = 3;
+
+/**
+ * The consecutive recorded periods ending at `endPeriod`, newest first.
+ *
+ * Walks back from `endPeriod` and stops at the first month with no record, at
+ * the member's own first billed period, or at the lookback limit. A waived
+ * period counts as recorded (the member was excused, not forgotten), and a
+ * recycle-bin payment does not count at all.
+ */
+export function consecutiveRecordedPeriods(
+  member: Pick<MemberRecord, "id" | "duesStartPeriod">,
+  payments: DuesPaymentRecord[],
+  endPeriod: string,
+  options: { maxPeriods?: number } = {},
+): string[] {
+  if (!member.id) return [];
+  const limit = options.maxPeriods ?? 12;
+  const recorded = new Set<string>();
+  for (const payment of payments) {
+    if (!payment) continue;
+    if (payment.memberId !== member.id) continue;
+    if (payment.deletedAt != null) continue;
+    if (!payment.period) continue;
+    recorded.add(payment.period);
+  }
+
+  const covered: string[] = [];
+  let period = endPeriod;
+  for (let i = 0; i < limit; i++) {
+    if (member.duesStartPeriod && period < member.duesStartPeriod) break;
+    if (!recorded.has(period)) break;
+    covered.push(period);
+    period = shiftPeriod(period, -1);
+  }
+  return covered;
+}
+
 /** UTC calendar day, used to keep automatic runs to one per day. */
 export function utcDayKey(timestamp: number): string {
   return new Date(timestamp).toISOString().slice(0, 10);

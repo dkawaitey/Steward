@@ -24,7 +24,13 @@ import {
   type ClearPlan,
   type ClearRow,
 } from "@/convex/collectionLinks";
-import { classLeaderNameFor, duesReceiptFields, isBilledFor, periodLabel } from "./dues";
+import {
+  classLeaderNameFor,
+  duesReceiptFields,
+  isBilledFor,
+  periodLabel,
+  reactivatesOnPayment,
+} from "./dues";
 import { officialName } from "./names";
 import { applyMemberPatch, describeMemberChanges } from "./member-patch";
 import { normalizeMember } from "./member-normalize";
@@ -1427,6 +1433,28 @@ export async function createDuesPayment(
       method: record.method,
     }),
   });
+  // Paying is how a dormant member comes back: the automatic dormancy rule put
+  // them out and only three covered months were missing, while a manual
+  // deactivation is left alone until an Administrator reverses it by hand.
+  //
+  // The member record itself is written by the server inside the dues upsert
+  // (`convex/data.ts`), which is what every other device reads. This mirrors the
+  // new status into the local store so the page updates without waiting for the
+  // sync round trip.
+  const payingMember = membersStore.getSnapshot().find((m) => m.id === record.memberId);
+  const duesPayments = getOrCreateCollectionStore<DuesPayment>("dues").getSnapshot();
+  if (
+    payingMember &&
+    !record.waived &&
+    record.amountPaid > 0 &&
+    reactivatesOnPayment(payingMember, duesPayments, record.period)
+  ) {
+    membersStore.put({
+      ...payingMember,
+      membershipStatus: "active",
+      updatedAt: Date.now(),
+    });
+  }
   // Every cash payment automatically gets an official receipt (waived
   // periods are excused, so nothing is issued for them).
   if (!record.waived && record.amountPaid > 0) {

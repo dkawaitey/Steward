@@ -2,7 +2,17 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { CLEARABLE_COLLECTIONS, planClear, type ClearRow } from "./collectionLinks";
-import { duesAmountForPeriod, loadSettings, periodLabel } from "./duesCore";
+import {
+  REACTIVATION_PAY_COUNT,
+  consecutiveRecordedPeriods,
+  duesAmountForPeriod,
+  loadDuesPayments,
+  loadMembers,
+  loadSettings,
+  periodLabel,
+  type DuesPaymentRecord,
+  type MemberRecord,
+} from "./duesCore";
 import {
   EDIT_MODULES,
   canEditCollection,
@@ -565,6 +575,109 @@ async function isSelfDuesAuditEntry(
 }
 
 /**
+ * Bring a dormant member back once enough consecutive dues periods are covered.
+ *
+ * The automatic dormancy rule (`duesMaintenance.ts`) takes a member out after
+ * three whole months with no record, so the server puts them back once a
+ * payment leaves three consecutive periods covered, counting back from the
+ * period being paid. Doing it here — not only in the client that recorded the
+ * payment — means a stale browser, a second device, a correction or an import
+ * all produce the same member record. A manual deactivation always wins
+ * (`membershipStatusManual`), a member in the recycle bin is never touched, and
+ * a waiver or a zero-amount row is not a payment and cannot trigger it.
+ */
+async function reactivateCoveredMember(
+  ctx: MutationCtx,
+  authz: UserAuthz,
+  value: unknown,
+  member: MemberRecord,
+  payments: DuesPaymentRecord[],
+): Promise<boolean> {
+  if (typeof value !== "object" || value === null) return false;
+  const payment = value as Record<string, unknown>;
+  if (payment.deletedAt != null) return false;
+  if (payment.waived === true) return false;
+  const amount = payment.amountPaid;
+  if (typeof amount !== "number" || !(amount > 0)) return false;
+
+  const period = payment.period;
+  if (typeof period !== "string" || !PERIOD_KEY.test(period)) return false;
+  if (member.deletedAt) return false;
+  if (member.membershipStatus !== "inactive") return false;
+  if (member.membershipStatusManual) return false;
+
+  const memberId = member.id;
+  if (!memberId) return false;
+
+  const covered = consecutiveRecordedPeriods(member, payments, period, {
+    maxPeriods: REACTIVATION_PAY_COUNT,
+  });
+  if (covered.length < REACTIVATION_PAY_COUNT) return false;
+
+  const row = await ctx.db
+    .query("records")
+    .withIndex("by_collection_id", (q) =>
+      q.eq("collection", "members").eq("id", memberId),
+    )
+    .first();
+  if (!row) return false;
+
+  const now = Date.now();
+  const memberValue = (row.value ?? {}) as Record<string, unknown>;
+  await ctx.db.patch(row._id, {
+    value: {
+      ...memberValue,
+      membershipStatus: "active",
+      updatedAt: now,
+    },
+  });
+
+  const auditId = `audit-reactivate-${memberId}-${now}`;
+  await ctx.db.insert("records", {
+    collection: "audit",
+    id: auditId,
+    value: {
+      id: auditId,
+      action: "Member reactivated by dues payments",
+      module: "members",
+      actorName: actorDisplayName(authz),
+      actorEmail: authz.email ?? null,
+      memberId,
+      recordId: memberId,
+      timestamp: now,
+      previous: "inactive",
+      next: "active",
+      reason: `Dues recorded for ${REACTIVATION_PAY_COUNT} consecutive periods (${[...covered]
+        .reverse()
+        .map(periodLabel)
+        .join(", ")}).`,
+    },
+  });
+  return true;
+}
+
+async function reactivateAfterDuesPayment(
+  ctx: MutationCtx,
+  authz: UserAuthz,
+  value: unknown,
+): Promise<void> {
+  if (typeof value !== "object" || value === null) return;
+  const memberId = (value as Record<string, unknown>).memberId;
+  if (typeof memberId !== "string" || !memberId) return;
+
+  const member = (await loadMembers(ctx)).find((m) => m.id === memberId);
+  if (!member) return;
+
+  await reactivateCoveredMember(
+    ctx,
+    authz,
+    value,
+    member,
+    await loadDuesPayments(ctx),
+  );
+}
+
+/**
  * Insert or replace a single record (upsert by collection + app id).
  *
  * Security checks:
@@ -733,6 +846,11 @@ export const upsert = mutation({
     } else {
       await ctx.db.insert("records", { collection, id, value });
     }
+
+    // ── 7. A covered streak brings a dormant member back ──
+    if (collection === "dues") {
+      await reactivateAfterDuesPayment(ctx, authz, value);
+    }
   },
 });
 
@@ -742,6 +860,10 @@ export const upsert = mutation({
  *
  * Security: role must allow editing the collection.  The user must have
  * members-edit permission (admin or class-leader).
+ *
+ * Imported dues get the same reactivation rule as a single payment, judged
+ * after the whole batch is written so one import that covers several periods
+ * brings a dormant member back exactly like entering those months by hand.
  */
 export const batchUpsert = mutation({
   args: {
@@ -758,6 +880,8 @@ export const batchUpsert = mutation({
     const authz = await requireCanEdit(ctx, collection);
 
     let upserted = 0;
+    /** Dues rows written by this batch, in order, for the reactivation pass. */
+    const duesValues: unknown[] = [];
     for (const rec of records) {
       const existing = await ctx.db
         .query("records")
@@ -799,7 +923,35 @@ export const batchUpsert = mutation({
           value: rec.value,
         });
       }
+      if (collection === "dues") duesValues.push(rec.value);
       upserted++;
+    }
+
+    // ── A covered streak brings a dormant member back ──
+    // Read once, after the writes: the streak is judged against the finished
+    // batch (a bulk import is not charged a full members/dues scan per row),
+    // and a member is reactivated at most once even when several of their
+    // periods arrive together.
+    if (collection === "dues" && duesValues.length > 0) {
+      const members = await loadMembers(ctx);
+      const payments = await loadDuesPayments(ctx);
+      const done = new Set<string>();
+      for (const value of duesValues) {
+        if (typeof value !== "object" || value === null) continue;
+        const memberId = (value as Record<string, unknown>).memberId;
+        if (typeof memberId !== "string" || !memberId) continue;
+        if (done.has(memberId)) continue;
+        const member = members.find((m) => m.id === memberId);
+        if (!member) continue;
+        if (
+          await reactivateCoveredMember(ctx, authz, value, member, payments)
+        ) {
+          done.add(memberId);
+          // The in-memory copy mirrors the write so the guard holds even if
+          // this member has more rows further along the batch.
+          member.membershipStatus = "active";
+        }
+      }
     }
     return { upserted };
   },
