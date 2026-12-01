@@ -34,6 +34,7 @@ import {
   useTransactionsLoaded,
 } from "@/hooks/use-transactions";
 import { fmtCompact, fmtGHS } from "@/lib/currency";
+import { firstName } from "@/lib/names";
 import {
   type Budget,
   type DuesPayment,
@@ -304,8 +305,8 @@ export default function Overview() {
         <div>
           <p className="eyebrow">{format(new Date(), "EEEE, d MMMM yyyy")}</p>
           <h1 className="mt-2.5 text-[22px] leading-tight font-semibold tracking-tight sm:text-[30px] sm:leading-none">
-            {perms.linkedMember?.name
-              ? `Welcome back, ${perms.linkedMember.name.split(" ")[0]}.`
+            {firstName(perms.linkedMember?.name)
+              ? `Welcome back, ${firstName(perms.linkedMember?.name)}.`
               : "Welcome back."}
           </h1>
           <p className="mt-1.5 font-display text-xs italic text-muted-foreground sm:text-[13px]">

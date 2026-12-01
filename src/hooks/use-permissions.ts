@@ -3,6 +3,7 @@ import { useAuth } from "./use-auth";
 import { useFirstAdmin, useMembers } from "./use-members";
 import { buildPermissions, scopeLabel, type Permissions } from "@/lib/roles";
 import type { Member } from "@/lib/db";
+import { firstName } from "@/lib/names";
 
 export interface SessionPermissions extends Permissions {
   /** The member record explicitly linked to the signed-in account, if any. */
@@ -76,7 +77,14 @@ export function usePermissions(): SessionPermissions {
     ...perms,
     linkedMember,
     needsLink: false,
-    identityName: identityName || identityEmail || "Staff",
+    // The same name the dashboard greets: the first name on the linked member
+    // profile, then the first name on the account — an email only when the
+    // account has no name at all.
+    identityName:
+      firstName(linkedMember?.name) ||
+      firstName(identityName) ||
+      identityEmail ||
+      "Staff",
     identityEmail,
     scopeLabel: linkedMember
       ? scopeLabel(

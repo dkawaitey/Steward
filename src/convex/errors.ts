@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
-import { getUserAuthz } from "./authz";
+import { actorDisplayName, getUserAuthz } from "./authz";
 
 /**
  * Client failure reporting — the hidden half of the error messages.
@@ -79,7 +79,7 @@ export const report = mutation({
         id,
         action: "Client error",
         module: "error-log",
-        actorName: authz.name ?? authz.email ?? "Unknown",
+        actorName: actorDisplayName(authz),
         actorEmail: authz.email,
         memberId: null,
         recordId: null,

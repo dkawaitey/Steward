@@ -21,6 +21,8 @@ import {
   validateRole,
   validateSubmissionTransition,
   enforceRecordClassScope,
+  actorDisplayName,
+  firstName,
   type Ctx,
   type UserAuthz,
 } from "./authz";
@@ -615,9 +617,14 @@ export const upsert = mutation({
         // browser claimed.
         value = {
           ...(value as Record<string, unknown>),
-          recordedBy: String(
-            selfDuesMember.name ?? authz.name ?? "Member",
-          ),
+          recordedBy:
+            firstName(
+              typeof selfDuesMember.name === "string"
+                ? selfDuesMember.name
+                : null,
+            ) ??
+            firstName(authz.name) ??
+            "Member",
         };
       }
     }
@@ -964,7 +971,7 @@ export const clearAll = mutation({
         id: `audit-clear-${Date.now()}`,
         action: "ALL DATA ERASED",
         module: "settings",
-        actorName: authz.name ?? authz.email ?? "Unknown",
+        actorName: actorDisplayName(authz),
         actorEmail: authz.email,
         memberId: null,
         recordId: null,
@@ -1070,7 +1077,7 @@ export const clearCollections = mutation({
         id: auditId,
         action: "SELECTED DATA ERASED",
         module: "settings",
-        actorName: authz.name ?? authz.email ?? "Unknown",
+        actorName: actorDisplayName(authz),
         actorEmail: authz.email,
         memberId: null,
         recordId: null,

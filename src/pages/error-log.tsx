@@ -79,10 +79,6 @@ export default function ErrorLogPage() {
       <div>
         <p className="eyebrow-brass">Diagnostics</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">Error Log</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          The detail behind every failure users saw as a short verse. Only
-          Administrators and Auditors can read this page.
-        </p>
       </div>
 
       <Card className="shadow-none">

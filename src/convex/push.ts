@@ -3,7 +3,9 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import {
+  actorDisplayName,
   canEditCollection,
+  firstName,
   getUserAuthz,
   isReviewerPosition,
   normalizePosition,
@@ -386,8 +388,15 @@ export const triggerDuesReminder = mutation({
     }
 
     const actor = await ctx.db.get(userId);
-    const actorName = actor?.name ?? actor?.email ?? "Class leader";
     const members = await loadMembers(ctx);
+    // Named the way the dashboard names them: the first name on the linked
+    // member profile, falling back to the account — never the email, unless
+    // there is no name anywhere.
+    const actorName =
+      firstName(memberByEmail(members, actor?.email)?.name) ??
+      firstName(actor?.name) ??
+      actor?.email ??
+      "Class leader";
 
     // Recompute each member's balance from the actual dues records at send
     // time: anyone recorded as fully paid — or excused (waived), inactive,
@@ -584,7 +593,7 @@ export const triggerDuesPayment = mutation({
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
         source: `Dues payment recorded — ${member.name || notice.address}`,
-        actorName: authz.name ?? authz.email ?? "Unknown",
+        actorName: actorDisplayName(authz),
         quiet: true,
       });
     }
@@ -614,7 +623,6 @@ export const triggerDuesChanged = mutation({
       );
     }
     const actor = await ctx.db.get(userId);
-    const actorName = actor?.name ?? actor?.email ?? "Unknown";
 
     const prefs = notificationPrefsIndex(
       await ctx.db.query("notificationPrefs").collect(),
@@ -624,6 +632,13 @@ export const triggerDuesChanged = mutation({
     );
     const members = await loadMembers(ctx);
     const settings = await loadSettings(ctx);
+    // Named the way the dashboard names them — first name from the linked
+    // profile, then the account, and the email only as a last resort.
+    const actorName =
+      firstName(memberByEmail(members, actor?.email)?.name) ??
+      firstName(actor?.name) ??
+      actor?.email ??
+      "Unknown";
     const pushes: PushTarget[] = subs.map((sub) => ({
       endpoint: sub.endpoint,
       p256dh: sub.p256dh,
@@ -853,7 +868,7 @@ export const resendFailedPushes = mutation({
     await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
       pushes,
       source: `Resend of ${auditId}`,
-      actorName: authz.name ?? authz.email ?? "Unknown",
+      actorName: actorDisplayName(authz),
       resend: true,
     });
 

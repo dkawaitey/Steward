@@ -18,6 +18,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { firstName } from "./authz";
 import {
   DEFAULT_NOTIFICATION_PREFS,
   describeNotificationPrefs,
@@ -105,7 +106,7 @@ export const saveNotificationPrefs = mutation({
         id: auditId,
         action: "NOTIFICATION PREFERENCES UPDATED",
         module: "notifications",
-        actorName: (user?.name ?? "").trim() || email || "Account holder",
+        actorName: firstName(user?.name) ?? email ?? "Account holder",
         actorEmail: email,
         memberId: null,
         recordId: null,

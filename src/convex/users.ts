@@ -1,7 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, QueryCtx } from "./_generated/server";
-import { requireAdmin } from "./authz";
+import { actorDisplayName, firstName, requireAdmin } from "./authz";
 
 /**
  * Get the current signed in user. Returns null if the user is not signed in.
@@ -110,7 +110,7 @@ export const claimFirstAdmin = mutation({
         id: `audit-first-admin-${stamp}`,
         action: "Initial Administrator claimed",
         module: "settings",
-        actorName: row.name ?? email,
+        actorName: firstName(row.name) ?? email,
         actorEmail: email,
         memberId: null,
         recordId: null,
@@ -307,7 +307,7 @@ export const removeUserAccount = mutation({
         id: `audit-user-removed-${Date.now()}`,
         action: "Login account removed",
         module: "settings",
-        actorName: admin.name ?? admin.email ?? "Unknown",
+        actorName: actorDisplayName(admin),
         actorEmail: admin.email,
         memberId: null,
         recordId: null,

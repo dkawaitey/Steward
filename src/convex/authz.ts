@@ -48,6 +48,38 @@ export interface UserAuthz {
   email: string | null;
   /** The user's display name (for audit logging). */
   name: string | null;
+  /** The name on the member record this account is linked to, if any. */
+  memberName?: string | null;
+}
+
+/**
+ * The first name Steward shows for a person.
+ *
+ * Mirrors src/lib/names.ts: the dashboard greets a linked member by the first
+ * word of their profile name, and every notice, delivery log and audit entry
+ * names people the same way — so a recorded payment reads "recorded by Kofi",
+ * never "recorded by kofi@example.com".
+ */
+export function firstName(name?: string | null): string | null {
+  const first = (name ?? "").trim().split(/\s+/)[0] ?? "";
+  return first || null;
+}
+
+/**
+ * The name to show for whoever performed an action: the first name on their
+ * linked member profile first, then the first name on their account, and only
+ * as a last resort their email.
+ */
+export function actorDisplayName(
+  authz: Pick<UserAuthz, "memberName" | "name" | "email">,
+  fallback = "Unknown",
+): string {
+  return (
+    firstName(authz.memberName) ??
+    firstName(authz.name) ??
+    authz.email ??
+    fallback
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -493,6 +525,7 @@ export async function getUserAuthz(ctx: Ctx): Promise<UserAuthz> {
     isFirstAdmin: false,
     email,
     name,
+    memberName: typeof v.name === "string" ? v.name : null,
   };
 }
 

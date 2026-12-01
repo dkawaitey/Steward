@@ -40,7 +40,7 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { requireAdmin } from "./authz";
+import { actorDisplayName, requireAdmin } from "./authz";
 
 const SETTINGS_COLLECTION = "settings";
 const SETTINGS_ID = "main";
@@ -544,7 +544,7 @@ export const disconnect = mutation({
         id: auditId,
         action: "GOOGLE DRIVE DISCONNECTED",
         module: "reports",
-        actorName: authz.name ?? authz.email ?? "Administrator",
+        actorName: actorDisplayName(authz),
         actorEmail: authz.email,
         memberId: null,
         recordId: null,
