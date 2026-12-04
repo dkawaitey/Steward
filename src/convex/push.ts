@@ -336,9 +336,13 @@ async function callerCanManageClass(
   if (member.alsoClassLeader === true && canHoldClassLeaderDuties(member.leadershipPosition)) {
     return member.className === className;
   }
-  // Org-level roles (Administrator, Youth President, Finance Head, Treasurer)
-  // may act for whichever class the page is switched to. The UI already makes
-  // them choose one class before reminders can be sent.
+  // The Youth President runs dues like the Administrator without being a
+  // submission reviewer, so they are named here rather than through the
+  // reviewer positions.
+  if (position === "Youth President") return true;
+  // Org-level roles (Administrator, Finance Head, Treasurer) may act for
+  // whichever class the page is switched to. The UI already makes them choose
+  // one class before reminders can be sent.
   return isReviewerPosition(member.leadershipPosition);
 }
 

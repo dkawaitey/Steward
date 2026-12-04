@@ -103,11 +103,12 @@ function authz(role: UserAuthz["role"], classScope: string | null = null): UserA
 /* ================================================================== */
 
 describe("Youth President on the server", () => {
-  it("maps the position to a role of its own, org-wide and reviewed", () => {
+  it("maps the position to a role of its own, org-wide and not a reviewer", () => {
     expect(normalizePosition("Youth President")).toBe("Youth President");
-    expect(isReviewerPosition("Youth President")).toBe(true);
+    expect(isReviewerPosition("Youth President")).toBe(false);
     expect(EDIT_MODULES["youth-president"]).toContain("settings");
     expect(EDIT_MODULES["youth-president"]).toContain("members");
+    expect(EDIT_MODULES["youth-president"]).not.toContain("audit-log");
   });
 
   it("may save the ministry settings", async () => {
@@ -151,14 +152,21 @@ describe("Youth President on the server", () => {
     expect(await rowsIn(t, "members")).toBe(3);
   });
 
-  it("may accept a submitted collection", () => {
-    const transition = () =>
+  it("may record a collection but not accept or reject it", () => {
+    const accept = () =>
       validateSubmissionTransition(
         "Submitted",
         "Accepted",
         authz("youth-president"),
       );
-    expect(transition).not.toThrow();
+    const reject = () =>
+      validateSubmissionTransition(
+        "Submitted",
+        "Rejected",
+        authz("youth-president"),
+      );
+    expect(accept).toThrow();
+    expect(reject).toThrow();
   });
 
   it("may not link a login identity to a member", async () => {

@@ -131,8 +131,10 @@ const VIEW: Record<SystemRole, Module[]> = {
   admin: ALL_MODULES,
   // The Youth President runs the ministry like the Administrator, minus the
   // account controls under Admin & Settings (user management, data tools,
-  // delivery status, Google Drive uploads) — the Error Log stays visible.
-  "youth-president": ALL_MODULES.filter((m) => m !== "user-management"),
+  // delivery status, Google Drive uploads) and without the audit/error logs.
+  "youth-president": ALL_MODULES.filter(
+    (m) => m !== "user-management" && m !== "audit-log",
+  ),
   "finance-head": [
     "members",
     "dues",
@@ -173,7 +175,6 @@ const EDIT: Record<SystemRole, Module[]> = {
     "budget",
     "receipts",
     "settings",
-    "audit-log",
   ],
   "finance-head": ["dues", "submissions", "dues-settings", "treasury", "budget", "receipts"],
   treasurer: ["dues", "submissions", "treasury", "receipts"],
@@ -203,7 +204,9 @@ const DELETE: Record<SystemRole, Module[]> = {
 
 const APPROVE: Record<SystemRole, Module[]> = {
   admin: ["submissions", "budget", "dues-settings"],
-  "youth-president": ["submissions", "budget", "dues-settings"],
+  // The President records and submits, but reviewing a collection stays with
+  // the Administrator and the finance team.
+  "youth-president": ["budget", "dues-settings"],
   "finance-head": ["submissions", "budget", "dues-settings"],
   treasurer: ["submissions"],
   "class-leader": [],

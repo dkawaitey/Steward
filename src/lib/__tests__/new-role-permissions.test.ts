@@ -30,7 +30,7 @@ describe("Youth President", () => {
     expect(scopeLabel("Youth President", MILLISON)).toBe("All classes");
   });
 
-  it("reaches every ledger, report and audit surface", () => {
+  it("reaches the ledger, reports and settings", () => {
     for (const module of [
       "members",
       "dues",
@@ -41,20 +41,26 @@ describe("Youth President", () => {
       "receipts",
       "reports",
       "recycle-bin",
-      "audit-log",
       "settings",
     ] as const) {
       expect(president.canView(module)).toBe(true);
     }
     expect(president.canEdit("settings")).toBe(true);
     expect(president.canEdit("members")).toBe(true);
-    expect(president.canApprove("submissions")).toBe(true);
     expect(president.canDelete("receipts")).toBe(true);
+  });
+
+  it("records and submits collections but never reviews them", () => {
+    expect(president.canView("submissions")).toBe(true);
+    expect(president.canEdit("submissions")).toBe(true);
+    expect(president.canApprove("submissions")).toBe(false);
   });
 
   it("keeps the account controls of Admin & Settings away", () => {
     // User management is the one module the Administrator alone holds.
     expect(president.canView("user-management")).toBe(false);
+    // Nor do they hold the audit trail or the Error Log built on it.
+    expect(president.canView("audit-log")).toBe(false);
     // Data tools, delivery status and Google Drive uploads sit behind these.
     expect(president.canUseDataTools).toBe(false);
     expect(president.isAdmin).toBe(false);

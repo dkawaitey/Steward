@@ -111,7 +111,6 @@ export const EDIT_MODULES: Record<SystemRole, string[]> = {
     "budget",
     "receipts",
     "settings",
-    "audit-log",
   ],
   "finance-head": [
     "dues",
@@ -151,7 +150,8 @@ const DELETE_MODULES: Record<SystemRole, string[]> = {
 /** Modules each role may approve records in (accept/reject submissions, etc.). */
 const APPROVE_MODULES: Record<SystemRole, string[]> = {
   admin: ["submissions", "budget", "dues-settings"],
-  "youth-president": ["submissions", "budget", "dues-settings"],
+  // The President submits but does not review a class collection.
+  "youth-president": ["budget", "dues-settings"],
   "finance-head": ["submissions", "budget", "dues-settings"],
   treasurer: ["submissions"],
   "class-leader": [],
@@ -199,7 +199,6 @@ export const READ_MODULES: Record<SystemRole, string[]> = {
     "receipts",
     "reports",
     "recycle-bin",
-    "audit-log",
     "settings",
   ],
   "finance-head": [
@@ -467,7 +466,6 @@ function positionToRole(position?: string | null): SystemRole {
 /** Org-level positions — the people a submission is reviewed by. */
 export const REVIEWER_POSITIONS: ReadonlySet<MinistryPosition> = new Set([
   "Administrator",
-  "Youth President",
   "Finance Head",
   "Treasurer",
 ]);
