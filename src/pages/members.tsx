@@ -480,67 +480,40 @@ function MemberDirectoryCards({
           <div
             key={m.id}
             className={cn(
-              "rounded-xl border bg-card/60 transition-all duration-200",
+              "overflow-hidden rounded-xl border bg-card/60 transition-all duration-200",
               isOpen
                 ? "border-primary/30 shadow-sm"
                 : "border-border/40 hover:border-border/70",
             )}
           >
-            {/* Collapsed header */}
+            {/* Header — who they are, and whether they are active */}
             <button
               type="button"
               onClick={() => setOpenId(isOpen ? null : m.id)}
-              className="flex w-full items-center gap-2.5 p-3 text-left sm:gap-3"
+              aria-expanded={isOpen}
+              className="flex w-full items-center gap-3 p-3 text-left"
             >
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-[11px] font-bold text-primary sm:size-9 sm:text-xs">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-bold text-primary">
                 {initials}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium leading-tight">
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium leading-tight">
                   {m.name}
-                </p>
-                <p className="font-mono text-[10px] text-muted-foreground">
+                </span>
+                <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">
                   {m.memberId}
-                </p>
-                {/* Badges below name — mobile only */}
-                <div className="mt-1 flex flex-wrap items-center gap-1 sm:hidden">
-                  {m.className && (
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-[8px] uppercase leading-none"
-                    >
-                      {m.className}
-                    </Badge>
-                  )}
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "font-mono text-[8px] uppercase leading-none",
-                      ROLE_TONE[role],
-                    )}
-                  >
-                    {roleLabel}
-                  </Badge>
-                </div>
-              </div>
-              {/* Badges on right — desktop only */}
-              <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
-                <Badge
-                  variant="outline"
-                  className="font-mono text-[9px] uppercase"
-                >
-                  {m.className || "—"}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "font-mono text-[9px] uppercase",
-                    ROLE_TONE[role],
-                  )}
-                >
-                  {roleLabel}
-                </Badge>
-              </div>
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase leading-tight",
+                  m.membershipStatus === "active"
+                    ? "border-income/30 bg-income/10 text-income"
+                    : "border-border bg-muted text-muted-foreground",
+                )}
+              >
+                {m.membershipStatus}
+              </span>
               <ChevronDown
                 className={cn(
                   "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
@@ -549,38 +522,42 @@ function MemberDirectoryCards({
               />
             </button>
 
+            {/* Tags — one wrapping row, the same at every width */}
+            <div className="flex flex-wrap items-center gap-1 px-3 pb-3">
+              <Badge
+                variant="outline"
+                className="font-mono text-[9px] uppercase leading-none"
+              >
+                {m.className || "No class"}
+              </Badge>
+              <Badge
+                variant="outline"
+                className={cn(
+                  "font-mono text-[9px] uppercase leading-none",
+                  ROLE_TONE[role],
+                )}
+              >
+                {roleLabel}
+              </Badge>
+              {m.membershipStatusManual && (
+                <span className="font-mono text-[9px] uppercase text-muted-foreground">
+                  manual
+                </span>
+              )}
+              {m.membershipStatus === "active" &&
+                (missedByMember.get(m.id)?.length ?? 0) >=
+                  AUTO_INACTIVE_MISSED_PERIODS && (
+                  <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 font-mono text-[9px] uppercase leading-none text-warning">
+                    {AUTO_INACTIVE_MISSED_PERIODS} missed dues
+                  </span>
+                )}
+            </div>
+
             {/* Expanded details */}
             {isOpen && (
-              <div className="border-t border-border/30 px-3 pb-3 pt-2.5">
-                <div className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
-                  <DetailItem label="Status">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "font-mono text-[9px] uppercase",
-                          m.membershipStatus === "active"
-                            ? "border-income/30 bg-income/10 text-income"
-                            : "border-border bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {m.membershipStatus}
-                      </Badge>
-                      {m.membershipStatusManual && (
-                        <span className="font-mono text-[9px] uppercase text-muted-foreground">
-                          manual
-                        </span>
-                      )}
-                      {m.membershipStatus === "active" &&
-                        (missedByMember.get(m.id)?.length ?? 0) >=
-                          AUTO_INACTIVE_MISSED_PERIODS && (
-                          <span className="font-mono text-[9px] uppercase text-warning">
-                            {AUTO_INACTIVE_MISSED_PERIODS} missed dues
-                          </span>
-                        )}
-                    </span>
-                  </DetailItem>
-                  <DetailItem label="Position">
+              <div className="border-t border-border/30 px-3 pb-3 pt-3">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-xs sm:grid-cols-2">
+                  <DetailItem label="Position" className="sm:col-span-2">
                     {m.leadershipPosition || "—"}
                     {m.alsoClassLeader &&
                       m.leadershipPosition !== "Class Leader" &&
@@ -599,33 +576,31 @@ function MemberDirectoryCards({
                     {m.membershipDate || "—"}
                   </DetailItem>
                   <DetailItem label="Membership ID">
-                    <span className="break-all font-mono">
-                      {m.memberId || "—"}
-                    </span>
+                    <span className="font-mono">{m.memberId || "—"}</span>
                   </DetailItem>
-                  {/* Email full width */}
-                  <div className="sm:col-span-2">
-                    <DetailItem label="Linked">
-                      {m.accountLinkedEmail ? (
-                        <span className="break-all text-income">
-                          ● {m.accountLinkedEmail}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          Not linked
-                        </span>
-                      )}
-                    </DetailItem>
-                  </div>
-                </div>
+                  <DetailItem
+                    label="Linked account"
+                    className="sm:col-span-2"
+                  >
+                    {m.accountLinkedEmail ? (
+                      <span className="text-income">
+                        ● {m.accountLinkedEmail}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Not linked
+                      </span>
+                    )}
+                  </DetailItem>
+                </dl>
 
                 {m.notes && (
-                  <p className="mt-2 rounded-lg bg-muted/30 p-2 text-muted-foreground">
+                  <p className="mt-3 break-words whitespace-pre-wrap rounded-lg bg-muted/30 p-2 text-xs text-muted-foreground">
                     {m.notes}
                   </p>
                 )}
 
-                <div className="mt-2.5 flex gap-1.5 border-t border-border/30 pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/30 pt-2.5">
                   {perms.isAdmin && (
                     <Button
                       type="button"
@@ -710,16 +685,20 @@ function MemberDirectoryCards({
 function DetailItem({
   label,
   children,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", className)}>
       <dt className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
         {label}
       </dt>
-      <dd className="mt-0.5 truncate font-medium">{children}</dd>
+      <dd className="mt-0.5 break-words font-medium leading-snug">
+        {children}
+      </dd>
     </div>
   );
 }
