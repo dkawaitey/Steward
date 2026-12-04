@@ -25,7 +25,11 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { isClassLeaderPosition, isReviewerPosition } from "./authz";
+import {
+  canHoldClassLeaderDuties,
+  isClassLeaderPosition,
+  isReviewerPosition,
+} from "./authz";
 import {
   deliverableEmail,
   loadSettings,
@@ -93,7 +97,9 @@ interface PushTarget {
 function isClassLeaderFor(member: MemberRecord, className: string): boolean {
   if (!member.className || member.className !== className) return false;
   if (isClassLeaderPosition(member.leadershipPosition)) return true;
-  return member.alsoClassLeader === true && isReviewerPosition(member.leadershipPosition);
+  // Any position that may carry Class Leader duties (the finance offices and
+  // Secretary / Organizer / Evangelism Coordinator) counts when flagged.
+  return member.alsoClassLeader === true && canHoldClassLeaderDuties(member.leadershipPosition);
 }
 
 /** Check if a member holds an org-level reviewer role (Admin, Finance Head, Treasurer). */

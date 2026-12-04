@@ -9,7 +9,7 @@
  * system role is re-derived from the stored member record every time it changes.
  */
 
-import { CLASS_LEADER_ELIGIBLE_ROLES, roleForPosition } from "./roles";
+import { canHoldClassLeaderDuties, roleForPosition } from "./roles";
 import type { Member, MemberPatch } from "./db";
 
 /**
@@ -31,7 +31,7 @@ export function applyMemberPatch(
   const clearDualRole =
     nextRole !== null &&
     nextRole !== "class-leader" &&
-    !CLASS_LEADER_ELIGIBLE_ROLES.includes(nextRole);
+    !(position !== undefined && canHoldClassLeaderDuties(position));
   return {
     ...existing,
     ...rest,

@@ -85,7 +85,14 @@ export function duesReceiptFields(
 }
 
 /** Positions that may also serve as Class Leader of their own class. */
-const DUAL_ROLE_POSITIONS = new Set(["Administrator", "Finance Head", "Treasurer"]);
+const DUAL_ROLE_POSITIONS = new Set([
+  "Administrator",
+  "Finance Head",
+  "Treasurer",
+  "Secretary",
+  "Organizer",
+  "Evangelism Coordinator",
+]);
 
 /** The member who leads a class, if one is on the register. */
 type LeaderCandidate = Pick<

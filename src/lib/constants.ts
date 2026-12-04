@@ -48,6 +48,10 @@ export const MINISTRY_POSITIONS = [
   "Auditor",
   "Treasurer",
   "Finance Head",
+  "Youth President",
+  "Organizer",
+  "Evangelism Coordinator",
+  "Secretary",
   "Member",
 ] as const;
 

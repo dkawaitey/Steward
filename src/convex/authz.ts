@@ -28,6 +28,7 @@ export type Ctx = Pick<GenericQueryCtx<DataModel>, "db" | "auth">;
 
 export type SystemRole =
   | "admin"
+  | "youth-president"
   | "finance-head"
   | "treasurer"
   | "class-leader"
@@ -99,6 +100,19 @@ export const EDIT_MODULES: Record<SystemRole, string[]> = {
     "settings",
     "audit-log",
   ],
+  // Same reach as the Administrator; the account controls (user management,
+  // data wipes, delivery status, Google Drive) stay behind requireAdmin.
+  "youth-president": [
+    "members",
+    "dues",
+    "submissions",
+    "dues-settings",
+    "treasury",
+    "budget",
+    "receipts",
+    "settings",
+    "audit-log",
+  ],
   "finance-head": [
     "dues",
     "submissions",
@@ -118,6 +132,14 @@ export const EDIT_MODULES: Record<SystemRole, string[]> = {
 /** Modules each role may permanently delete records from. */
 const DELETE_MODULES: Record<SystemRole, string[]> = {
   admin: ["members", "dues", "submissions", "treasury", "budget", "receipts"],
+  "youth-president": [
+    "members",
+    "dues",
+    "submissions",
+    "treasury",
+    "budget",
+    "receipts",
+  ],
   "finance-head": ["dues", "submissions", "treasury", "budget", "receipts"],
   treasurer: ["dues", "submissions", "treasury", "receipts"],
   "class-leader": ["dues"],
@@ -129,6 +151,7 @@ const DELETE_MODULES: Record<SystemRole, string[]> = {
 /** Modules each role may approve records in (accept/reject submissions, etc.). */
 const APPROVE_MODULES: Record<SystemRole, string[]> = {
   admin: ["submissions", "budget", "dues-settings"],
+  "youth-president": ["submissions", "budget", "dues-settings"],
   "finance-head": ["submissions", "budget", "dues-settings"],
   treasurer: ["submissions"],
   "class-leader": [],
@@ -154,6 +177,19 @@ const APPROVE_MODULES: Record<SystemRole, string[]> = {
  */
 export const READ_MODULES: Record<SystemRole, string[]> = {
   admin: [
+    "members",
+    "dues",
+    "submissions",
+    "dues-settings",
+    "treasury",
+    "budget",
+    "receipts",
+    "reports",
+    "recycle-bin",
+    "audit-log",
+    "settings",
+  ],
+  "youth-president": [
     "members",
     "dues",
     "submissions",
@@ -198,6 +234,7 @@ export const READ_MODULES: Record<SystemRole, string[]> = {
 /** Roles with organisation-wide reach (every class, no redaction). */
 const ORG_ROLES: SystemRole[] = [
   "admin",
+  "youth-president",
   "finance-head",
   "treasurer",
   "auditor",
@@ -362,6 +399,10 @@ export type MinistryPosition =
   | "Treasurer"
   | "Class Leader"
   | "Auditor"
+  | "Youth President"
+  | "Organizer"
+  | "Evangelism Coordinator"
+  | "Secretary"
   | "Member";
 
 /** Canonical spelling for a stored position, or null if it is not a role we know. */
@@ -380,6 +421,14 @@ export function normalizePosition(raw?: string | null): MinistryPosition | null 
       return "Class Leader";
     case "auditor":
       return "Auditor";
+    case "youthpresident":
+      return "Youth President";
+    case "organizer":
+      return "Organizer";
+    case "evangelismcoordinator":
+      return "Evangelism Coordinator";
+    case "secretary":
+      return "Secretary";
     case "member":
     case "ordinarymember":
       return "Member";
@@ -401,6 +450,13 @@ function positionToRole(position?: string | null): SystemRole {
       return "class-leader";
     case "Auditor":
       return "auditor";
+    // The Youth President holds the Administrator's reach (see EDIT_MODULES).
+    case "Youth President":
+      return "youth-president";
+    // Member-level positions; a Class Leader duty is applied in getUserAuthz.
+    case "Organizer":
+    case "Evangelism Coordinator":
+    case "Secretary":
     case "Member":
       return "ordinary";
     default:
@@ -408,12 +464,35 @@ function positionToRole(position?: string | null): SystemRole {
   }
 }
 
-/** Org-level finance positions — the people a submission is reviewed by. */
+/** Org-level positions — the people a submission is reviewed by. */
 export const REVIEWER_POSITIONS: ReadonlySet<MinistryPosition> = new Set([
   "Administrator",
+  "Youth President",
   "Finance Head",
   "Treasurer",
 ]);
+
+/**
+ * Positions that may also serve as Class Leader of their own class.
+ *
+ * Mirrors DUAL_ROLE_POSITIONS in src/lib/roles.ts: the finance offices keep
+ * their own role and gain the class scope, while a Secretary / Organizer /
+ * Evangelism Coordinator takes on the Class Leader's access outright.
+ */
+export const DUAL_ROLE_POSITIONS: ReadonlySet<MinistryPosition> = new Set([
+  "Administrator",
+  "Finance Head",
+  "Treasurer",
+  "Secretary",
+  "Organizer",
+  "Evangelism Coordinator",
+]);
+
+/** Whether a stored position may carry Class Leader duties alongside its own. */
+export function canHoldClassLeaderDuties(position?: string | null): boolean {
+  const normalized = normalizePosition(position);
+  return normalized !== null && DUAL_ROLE_POSITIONS.has(normalized);
+}
 
 /** Whether a position reviews class submissions (Administrator / Finance Head / Treasurer). */
 export function isReviewerPosition(position?: string | null): boolean {
@@ -501,7 +580,14 @@ export async function getUserAuthz(ctx: Ctx): Promise<UserAuthz> {
   const className = v.className as string | undefined;
   const alsoClassLeader = v.alsoClassLeader === true;
 
-  const role = positionToRole(position);
+  let role = positionToRole(position);
+  // A member-level position (Secretary, Organizer, Evangelism Coordinator) that
+  // also serves as Class Leader acts as a Class Leader of their own class.
+  const memberDualRole =
+    role === "ordinary" &&
+    alsoClassLeader &&
+    canHoldClassLeaderDuties(position);
+  if (memberDualRole) role = "class-leader";
 
   // Determine class scope.
   // - Dedicated Class Leaders are scoped to their class.
@@ -652,9 +738,7 @@ export async function requireCanApprove(
 ): void {
   // Org-level roles (admin, finance-head, treasurer, auditor) always
   // have org-wide access, even when they also serve as a Class Leader.
-  if (
-    authz.role === "admin" || authz.role === "finance-head" || authz.role === "treasurer" || authz.role === "auditor"
-  ) {
+  if (isOrgRole(authz.role)) {
     return; // org-wide access
   }
   if (
@@ -816,6 +900,10 @@ export function validateRole(role: string): void {
     "Treasurer",
     "Class Leader",
     "Auditor",
+    "Youth President",
+    "Organizer",
+    "Evangelism Coordinator",
+    "Secretary",
     "Member",
     "Ordinary Member", // backward compat
   ]);

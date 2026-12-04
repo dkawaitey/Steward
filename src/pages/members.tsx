@@ -67,6 +67,7 @@ import { cn } from "@/lib/utils";
 
 const ROLE_TONE: Record<string, string> = {
   admin: "border-primary/40 bg-primary/10 text-primary",
+  "youth-president": "border-primary/40 bg-primary/10 text-primary",
   "finance-head": "border-warning/40 bg-warning/10 text-warning",
   treasurer: "border-income/30 bg-income/10 text-income",
   "class-leader": "border-border bg-muted text-muted-foreground",
@@ -83,7 +84,7 @@ export default function MembersPage() {
   const settings = useSettings();
   const perms = usePermissions();
   const isClassLeader = perms.effectiveIsClassLeader;
-  const isOrgRole = perms.role === "admin" || perms.role === "finance-head" || perms.role === "treasurer" || perms.role === "auditor";
+  const isOrgRole = perms.isOrgRole;
 
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState(isOrgRole ? "all" : (perms.classScope || "all"));

@@ -55,7 +55,11 @@ import {
 const AUDIT_READ_LIMIT = 1000;
 
 /** Roles allowed to see the dues-change history inside the settings record. */
-const SETTINGS_HISTORY_ROLES = new Set(["admin", "finance-head"]);
+const SETTINGS_HISTORY_ROLES = new Set([
+  "admin",
+  "youth-president",
+  "finance-head",
+]);
 
 const DATA_COLLECTIONS = CLEARABLE_COLLECTIONS;
 
@@ -832,7 +836,20 @@ export const upsert = mutation({
         "accountLinkedEmail" in v &&
         v.accountLinkedEmail !== undefined
       ) {
-        if (authz.role !== "admin") {
+        // Only a change of link is refused for everyone but the Administrator: a
+        // role that may edit members (the Youth President) still has to save a
+        // record whose login identity is already in place.
+        const normalizeLink = (raw: unknown) =>
+          typeof raw === "string" && raw.trim()
+            ? raw.trim().toLowerCase()
+            : null;
+        const before = existing
+          ? normalizeLink(
+              (existing.value as Record<string, unknown>).accountLinkedEmail,
+            )
+          : null;
+        const after = normalizeLink(v.accountLinkedEmail);
+        if (before !== after && authz.role !== "admin") {
           throw new ConvexError(
             "Only Administrators can link or unlink login accounts.",
           );

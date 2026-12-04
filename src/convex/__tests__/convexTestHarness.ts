@@ -88,6 +88,8 @@ export async function createLinkedBackend(options: {
   name: string;
   className: string;
   leadershipPosition?: string;
+  /** True for a position that also serves as Class Leader of its class. */
+  alsoClassLeader?: boolean;
 }) {
   const t = createBackend();
   const userId = await t.run(async (ctx) => {
@@ -103,6 +105,7 @@ export async function createLinkedBackend(options: {
         name: options.name,
         className: options.className,
         leadershipPosition: options.leadershipPosition ?? "Class Leader",
+        alsoClassLeader: options.alsoClassLeader ?? false,
         membershipStatus: "active",
         accountLinkedEmail: options.email,
         deletedAt: null,

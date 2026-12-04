@@ -33,6 +33,7 @@ export const MINISTRY_CLASSES = [
 /** Positions that receive the monthly report. */
 export const REPORT_RECIPIENT_POSITIONS = new Set([
   "Administrator",
+  "Youth President",
   "Finance Head",
   "Treasurer",
 ]);

@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import {
   actorDisplayName,
   canEditCollection,
+  canHoldClassLeaderDuties,
   firstName,
   getUserAuthz,
   isReviewerPosition,
@@ -330,9 +331,14 @@ async function callerCanManageClass(
   // ("admin", "classLeader") grant the same access as the display labels.
   const position = normalizePosition(member.leadershipPosition);
   if (position === "Class Leader") return member.className === className;
-  // Administrator, Finance Head and Treasurer are org-level roles: like the
-  // Administrator they may act for whichever class the page is switched to.
-  // The UI already makes them choose one class before reminders can be sent.
+  // A member-level position that also serves as Class Leader (Secretary,
+  // Organizer, Evangelism Coordinator) acts for its own class only.
+  if (member.alsoClassLeader === true && canHoldClassLeaderDuties(member.leadershipPosition)) {
+    return member.className === className;
+  }
+  // Org-level roles (Administrator, Youth President, Finance Head, Treasurer)
+  // may act for whichever class the page is switched to. The UI already makes
+  // them choose one class before reminders can be sent.
   return isReviewerPosition(member.leadershipPosition);
 }
 
@@ -353,7 +359,11 @@ async function callerCanChangeDues(ctx: any, userId: unknown): Promise<boolean> 
   const member = memberByEmail(await loadMembers(ctx), email);
   if (!member) return false;
   const position = normalizePosition(member.leadershipPosition);
-  return position === "Administrator" || position === "Finance Head";
+  return (
+    position === "Administrator" ||
+    position === "Youth President" ||
+    position === "Finance Head"
+  );
 }
 
 /* ------------------------------------------------------------------ */

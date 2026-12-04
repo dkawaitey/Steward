@@ -376,10 +376,10 @@ export default function RecycleBinPage() {
                           variant="outline"
                           size="sm"
                           className="h-7 px-2 font-mono text-xs"
-                          disabled={!perms.isAdmin}
+                          disabled={!perms.hasAdminReach}
                           onClick={() => handleRestore(item)}
                           title={
-                            perms.isAdmin
+                            perms.hasAdminReach
                               ? "Restore"
                               : "Only administrators can restore"
                           }
@@ -394,7 +394,7 @@ export default function RecycleBinPage() {
                               variant="ghost"
                               size="sm"
                               className="h-7 px-2 font-mono text-xs text-expense"
-                              disabled={!perms.isAdmin}
+                              disabled={!perms.hasAdminReach}
                             >
                               <Trash2 className="mr-1 size-3" />
                               purge
@@ -412,7 +412,7 @@ export default function RecycleBinPage() {
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel disabled={!perms.isAdmin}>
+                              <AlertDialogCancel disabled={!perms.hasAdminReach}>
                                 Cancel
                               </AlertDialogCancel>
                               <AlertDialogAction

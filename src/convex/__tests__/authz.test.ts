@@ -822,6 +822,7 @@ describe("Constants consistency", () => {
   it("EDIT_MODULES has entries for all defined system roles", () => {
     const expectedRoles = [
       "admin",
+      "youth-president",
       "finance-head",
       "treasurer",
       "class-leader",
@@ -837,6 +838,7 @@ describe("Constants consistency", () => {
   it("no unexpected roles in EDIT_MODULES", () => {
     const expectedRoles = new Set([
       "admin",
+      "youth-president",
       "finance-head",
       "treasurer",
       "class-leader",

@@ -184,7 +184,7 @@ export default function DuesPage() {
   const { records: allPayments, loaded: paymentsLoaded } =
     useCollection<DuesPayment>("dues");
   const perms = usePermissions();
-  const isOrgRole = perms.role === "admin" || perms.role === "finance-head" || perms.role === "treasurer" || perms.role === "auditor";
+  const isOrgRole = perms.isOrgRole;
   const [params] = useSearchParams();
 
   const [tab, setTab] = useState("classes");

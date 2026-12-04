@@ -33,7 +33,7 @@ import {
   periodLabel,
   shiftPeriod,
 } from "@/lib/dues";
-import { CLASS_LEADER_ELIGIBLE_ROLES, roleForPosition } from "@/lib/roles";
+import { canHoldClassLeaderDuties } from "@/lib/roles";
 import {
   createMember,
   generateMembershipId,
@@ -73,8 +73,7 @@ export function MemberForm({ open, onOpenChange, member, onSaved }: Props) {
   const allMembers = useAllMembers();
   // Administrator, Finance Head and Treasurer may also serve as Class Leader
   // of their class — the checkbox below is offered only for those positions.
-  const alsoClassLeaderEligible =
-    CLASS_LEADER_ELIGIBLE_ROLES.includes(roleForPosition(form.position));
+  const alsoClassLeaderEligible = canHoldClassLeaderDuties(form.position);
   const idPreview = useMemo(
     () =>
       generateMembershipId(
@@ -292,11 +291,7 @@ export function MemberForm({ open, onOpenChange, member, onSaved }: Props) {
                 value={form.position}
                 onValueChange={(v) => {
                   set("position", v);
-                  if (
-                    !CLASS_LEADER_ELIGIBLE_ROLES.includes(
-                      roleForPosition(v),
-                    )
-                  ) {
+                  if (!canHoldClassLeaderDuties(v)) {
                     set("alsoClassLeader", false);
                   }
                 }}

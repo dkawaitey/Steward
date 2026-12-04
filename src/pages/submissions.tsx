@@ -492,7 +492,7 @@ export default function SubmissionsPage() {
   const transactions = useActiveTransactions();
   const perms = usePermissions();
   const isClassLeader = perms.effectiveIsClassLeader;
-  const isOrgRole = perms.role === "admin" || perms.role === "finance-head" || perms.role === "treasurer" || perms.role === "auditor";
+  const isOrgRole = perms.isOrgRole;
   const [params] = useSearchParams();
 
   const [classFilter, setClassFilter] = useState(params.get("class") ?? (perms.classScope || "all"));

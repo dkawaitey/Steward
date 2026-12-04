@@ -319,7 +319,7 @@ export default function ReceiptsPage() {
                 receipts={sections.active}
                 section="active"
                 canEdit={perms.canEdit("receipts")}
-                isAdmin={perms.isAdmin}
+                isAdmin={perms.hasAdminReach}
                 busyId={busyId}
                 onView={setViewing}
                 onVerify={(r) => navigate(`/verify/${r.verificationCode}`)}
@@ -352,7 +352,7 @@ export default function ReceiptsPage() {
                 receipts={sections.cancelled}
                 section="cancelled"
                 canEdit={perms.canEdit("receipts")}
-                isAdmin={perms.isAdmin}
+                isAdmin={perms.hasAdminReach}
                 busyId={busyId}
                 onView={setViewing}
                 onVerify={(r) => navigate(`/verify/${r.verificationCode}`)}
@@ -378,7 +378,7 @@ export default function ReceiptsPage() {
                 receipts={sections.deleted}
                 section="deleted"
                 canEdit={perms.canEdit("receipts")}
-                isAdmin={perms.isAdmin}
+                isAdmin={perms.hasAdminReach}
                 busyId={busyId}
                 onView={setViewing}
                 onVerify={(r) => navigate(`/verify/${r.verificationCode}`)}

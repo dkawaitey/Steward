@@ -1402,7 +1402,8 @@ export default function SettingsPage() {
         </Card>
       )}
 
-      <Card className="border-expense/30 shadow-none">
+      {perms.canUseDataTools && (
+        <Card className="border-expense/30 shadow-none">
         <CardHeader>
           <CardTitle className="text-sm font-semibold tracking-tight">
             Data tools
@@ -1584,7 +1585,8 @@ export default function SettingsPage() {
             </AlertDialogContent>
           </AlertDialog>
         </CardContent>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }
