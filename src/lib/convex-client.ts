@@ -7,14 +7,11 @@ import { ConvexReactClient } from "convex/react";
  * auth state, one source of truth.
  */
 /**
- * This project's deployment. The URL is public (it ships in every bundle) and
- * is kept here as the fallback so a build never silently ends up with an
- * undefined or placeholder backend when VITE_CONVEX_URL is not set — which is
- * exactly what happens on a clean rebuild. Override with VITE_CONVEX_URL for
- * a different deployment.
+ * This project's deployment. The URL is public (it ships in every bundle).
+ * It is fixed here instead of read from VITE_CONVEX_URL: host build settings
+ * still carry the retired deployment URL, which would silently send a build
+ * back to the old backend.
  */
-const DEPLOYMENT_URL = "https://kindred-alpaca-982.eu-west-1.convex.cloud";
+const DEPLOYMENT_URL = "https://outstanding-goose-715.eu-west-1.convex.cloud";
 
-export const convex = new ConvexReactClient(
-  (import.meta.env.VITE_CONVEX_URL as string | undefined) || DEPLOYMENT_URL,
-);
+export const convex = new ConvexReactClient(DEPLOYMENT_URL);
