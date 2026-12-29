@@ -1,5 +1,20 @@
 import { format } from "date-fns";
-import { ArrowUpFromLine, BookOpenText, Plus, ReceiptText } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  BarChart3,
+  BookOpenText,
+  ChevronRight,
+  Plus,
+  ReceiptText,
+  Scale,
+  TrendingDown,
+  TrendingUp,
+  Users,
+  Wallet,
+  WalletCards,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -92,6 +107,63 @@ function ChartTooltip(props: {
   );
 }
 
+function AttentionRow({
+  to,
+  icon: Icon,
+  label,
+  hint,
+  value,
+  tone,
+}: {
+  to: string;
+  icon: typeof AlertTriangle;
+  label: string;
+  hint: string;
+  value: string;
+  tone: "warning" | "expense" | "income";
+}) {
+  const badgeTone =
+    tone === "expense"
+      ? "border-expense/25 bg-expense/10 text-expense"
+      : tone === "warning"
+        ? "border-warning/25 bg-warning/10 text-warning"
+        : "border-income/25 bg-income/10 text-income";
+  return (
+    <Link
+      to={to}
+      className="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-secondary/40"
+    >
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg border",
+          badgeTone,
+        )}
+      >
+        <Icon className="size-4" strokeWidth={1.75} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{label}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+          {hint}
+        </span>
+      </span>
+      <span
+        className={cn(
+          "shrink-0 font-mono text-sm font-semibold tabular-nums",
+          tone === "expense"
+            ? "text-expense"
+            : tone === "warning"
+              ? "text-warning"
+              : "text-income",
+        )}
+      >
+        {value}
+      </span>
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+    </Link>
+  );
+}
+
 export default function Overview() {
   const loaded = useTransactionsLoaded();
   const active = useActiveTransactions();
@@ -148,7 +220,14 @@ export default function Overview() {
   const duesTotals = useMemo(() => {
     const expected = classRows.reduce((s, c) => s + c.expected, 0);
     const collected = classRows.reduce((s, c) => s + c.collected, 0);
-    return { expected, collected, outstanding: expected - collected };
+    const activeMembers = classRows.reduce((s, c) => s + c.activeMembers, 0);
+    return {
+      expected,
+      collected,
+      outstanding: expected - collected,
+      activeMembers,
+      rate: expected > 0 ? Math.round((collected / expected) * 100) : 0,
+    };
   }, [classRows]);
 
   const pending = useMemo(
@@ -235,7 +314,7 @@ export default function Overview() {
   // ministry dashboard would be empty figures they are not permitted to see.
   if (!ledgerVisible) {
     const className = perms.classScope ?? "your class";
-    const activeMembers = classRows.reduce((s, c) => s + c.activeMembers, 0);
+    const activeMembers = duesTotals.activeMembers;
     const isLeader = perms.effectiveIsClassLeader;
     return (
       <div className="flex flex-col gap-6">
@@ -247,33 +326,67 @@ export default function Overview() {
             {isLeader ? `${className} Class` : `My Class · ${className}`}
           </h1>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+
+        <Card className="glass-card relative overflow-hidden border-0 pt-0">
+          <div
+            aria-hidden
+            className="engraved pointer-events-none absolute inset-0 opacity-40"
+          />
+          <CardContent className="relative flex flex-col gap-5 p-5 sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="eyebrow">Collected this month</p>
+                <p className="mt-2 font-mono text-[30px] leading-none font-semibold tracking-tight tabular-nums text-income sm:text-[36px]">
+                  {fmtGHS(duesTotals.collected)}
+                </p>
+              </div>
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                of {fmtGHS(duesTotals.expected)} expected
+              </span>
+            </div>
+            <div>
+              <Progress
+                value={Math.min(100, duesTotals.rate)}
+                className={cn(
+                  "h-2",
+                  duesTotals.rate >= 90 && "[&>div]:bg-income",
+                  duesTotals.rate >= 50 &&
+                    duesTotals.rate < 90 &&
+                    "[&>div]:bg-warning",
+                  duesTotals.rate < 50 && "[&>div]:bg-expense",
+                )}
+              />
+              <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {duesTotals.rate}% collection · {activeMembers} active{" "}
+                {activeMembers === 1 ? "member" : "members"}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4">
           <StatCard
             label="Expected"
             value={fmtGHS(duesTotals.expected)}
             hint={`${activeMembers} active members`}
-          />
-          <StatCard
-            label="Collected"
-            value={fmtGHS(duesTotals.collected)}
-            tone="income"
+            icon={WalletCards}
           />
           <StatCard
             label="Outstanding"
             value={fmtGHS(duesTotals.outstanding)}
             tone={duesTotals.outstanding > 0 ? "expense" : "income"}
+            icon={AlertTriangle}
           />
-        </div>
-        {isLeader && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <StatCard label="Pending submissions" value={String(pending)} />
+          {isLeader && (
             <StatCard
-              label="Collection rate"
-              value={`${classRows[0]?.percentage ?? 0}%`}
-              tone="income"
+              label="Pending submissions"
+              value={String(pending)}
+              tone={pending > 0 ? "warning" : "income"}
+              icon={Scale}
             />
-          </div>
-        )}
+          )}
+        </div>
+
         <Card className="shadow-none">
           <CardContent className="flex flex-col gap-3 p-5">
             <p className="text-sm text-muted-foreground">
@@ -336,65 +449,226 @@ export default function Overview() {
         </div>
       </div>
 
-      {/* One column on a narrow phone (a two-column split would clip the
-          amounts), two from small phones up, four on desktop. */}
-      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-        <Link to="/dashboard/ledger" className="block">
-          <StatCard
-            label="Current Balance"
-            value={fmtGHS(stats.balance)}
-            hint={`${active.length} records`}
-            tone={stats.balance < 0 ? "expense" : "income"}
-          />
-        </Link>
-        <Link to="/dashboard/dues" className="block">
-          <StatCard
-            label={`Expected Dues · ${periodShort(period)}`}
-            value={fmtGHS(duesTotals.expected)}
-          />
-        </Link>
-        <Link to="/dashboard/dues" className="block">
-          <StatCard
-            label="Collected Dues"
-            value={fmtGHS(duesTotals.collected)}
-            tone="income"
-          />
-        </Link>
-        <Link to="/dashboard/dues?status=Owing" className="block">
-          <StatCard
-            label="Outstanding Dues"
-            value={fmtGHS(duesTotals.outstanding)}
-            tone={duesTotals.outstanding > 0 ? "expense" : "income"}
-          />
-        </Link>
-        <Link to="/dashboard/income" className="block">
-          <StatCard
-            label="Income · This Month"
-            value={fmtGHS(stats.incomeMonth)}
-            tone="income"
-          />
-        </Link>
-        <Link to="/dashboard/expenses" className="block">
-          <StatCard
-            label="Expenses · This Month"
-            value={fmtGHS(stats.expenseMonth)}
-            tone="expense"
-          />
-        </Link>
-        <Link to="/dashboard/submissions?status=Submitted" className="block">
-          <StatCard
-            label="Pending Submissions"
-            value={String(pending)}
-            tone={pending > 0 ? "warning" : "income"}
-          />
-        </Link>
-        <Link to="/dashboard/budget" className="block">
-          <StatCard
-            label="Budget Alerts"
-            value={String(budgetAlerts)}
-            tone={budgetAlerts > 0 ? "expense" : "income"}
-          />
-        </Link>
+      {/* Balance hero: the single number the treasurer opens the app for,
+          with this month's flow beside it. */}
+      <Card className="glass-card relative overflow-hidden border-0 pt-0">
+        <div
+          aria-hidden
+          className="engraved pointer-events-none absolute inset-0 opacity-40"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-brass/10 blur-3xl"
+        />
+        <CardContent className="relative grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-brass/30 bg-brass/10 text-brass">
+                <Wallet className="size-4" strokeWidth={1.75} />
+              </span>
+              <p className="eyebrow">Current balance</p>
+            </div>
+            <p
+              className={cn(
+                "mt-4 truncate font-mono text-[32px] leading-none font-semibold tracking-tight tabular-nums sm:text-[42px]",
+                stats.balance < 0 ? "text-expense" : "text-foreground",
+              )}
+            >
+              {fmtGHS(stats.balance)}
+            </p>
+            <p className="mt-2.5 text-xs text-muted-foreground">
+              {isEmpty
+                ? "No ledger entries yet"
+                : `${active.length} ledger ${active.length === 1 ? "entry" : "entries"} · ${format(new Date(), "MMMM yyyy")}`}
+            </p>
+            <div className="mt-5">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/dashboard/ledger">
+                  Open ledger
+                  <ChevronRight className="ml-1 size-3.5" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-3">
+            <Link
+              to="/dashboard/income"
+              className="group rounded-xl border border-border/70 bg-card/60 p-3 transition-colors hover:border-income/40 hover:bg-income/5"
+            >
+              <div className="flex items-center gap-1.5">
+                <ArrowDownToLine
+                  className="size-3.5 text-income"
+                  strokeWidth={1.75}
+                />
+                <span className="eyebrow">Income · {format(new Date(), "MMM")}</span>
+              </div>
+              <p className="mt-2 truncate font-mono text-base font-semibold tabular-nums text-income sm:text-lg">
+                {fmtGHS(stats.incomeMonth)}
+              </p>
+            </Link>
+            <Link
+              to="/dashboard/expenses"
+              className="group rounded-xl border border-border/70 bg-card/60 p-3 transition-colors hover:border-expense/40 hover:bg-expense/5"
+            >
+              <div className="flex items-center gap-1.5">
+                <ArrowUpFromLine
+                  className="size-3.5 text-expense"
+                  strokeWidth={1.75}
+                />
+                <span className="eyebrow">
+                  Expenses · {format(new Date(), "MMM")}
+                </span>
+              </div>
+              <p className="mt-2 truncate font-mono text-base font-semibold tabular-nums text-expense sm:text-lg">
+                {fmtGHS(stats.expenseMonth)}
+              </p>
+            </Link>
+            <Link
+              to="/dashboard/ledger"
+              className="group rounded-xl border border-border/70 bg-card/60 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
+            >
+              <div className="flex items-center gap-1.5">
+                {stats.netMonth < 0 ? (
+                  <TrendingDown
+                    className="size-3.5 text-expense"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <TrendingUp
+                    className="size-3.5 text-primary"
+                    strokeWidth={1.75}
+                  />
+                )}
+                <span className="eyebrow">Net · {format(new Date(), "MMM")}</span>
+              </div>
+              <p
+                className={cn(
+                  "mt-2 truncate font-mono text-base font-semibold tabular-nums sm:text-lg",
+                  stats.netMonth < 0 ? "text-expense" : "text-foreground",
+                )}
+              >
+                {stats.netMonth < 0 ? "-" : "+"}
+                {fmtGHS(Math.abs(stats.netMonth))}
+              </p>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="shadow-none xl:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-2">
+            <div className="flex items-center gap-2">
+              <WalletCards
+                className="size-4 text-primary"
+                strokeWidth={1.75}
+              />
+              <h2 className="text-sm font-semibold tracking-tight">
+                Dues collection
+              </h2>
+              <span className="rounded-full border border-border/70 bg-secondary/50 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                {periodLabel(period)}
+              </span>
+            </div>
+            <Link
+              to="/dashboard/dues"
+              className="font-mono text-[10px] uppercase tracking-wider text-primary hover:underline"
+            >
+              dues →
+            </Link>
+          </div>
+          <CardContent className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
+              <Link
+                to="/dashboard/dues"
+                className="rounded-xl border border-border/70 bg-secondary/25 p-3 transition-colors hover:border-primary/35 hover:bg-secondary/50"
+              >
+                <p className="eyebrow">Expected</p>
+                <p className="mt-2 truncate font-mono text-base font-semibold tabular-nums sm:text-lg">
+                  {fmtGHS(duesTotals.expected)}
+                </p>
+              </Link>
+              <Link
+                to="/dashboard/dues?status=Paid"
+                className="rounded-xl border border-border/70 bg-secondary/25 p-3 transition-colors hover:border-income/35 hover:bg-income/5"
+              >
+                <p className="eyebrow">Collected</p>
+                <p className="mt-2 truncate font-mono text-base font-semibold tabular-nums text-income sm:text-lg">
+                  {fmtGHS(duesTotals.collected)}
+                </p>
+              </Link>
+              <Link
+                to="/dashboard/dues?status=Owing"
+                className="rounded-xl border border-border/70 bg-secondary/25 p-3 transition-colors hover:border-expense/35 hover:bg-expense/5"
+              >
+                <p className="eyebrow">Outstanding</p>
+                <p
+                  className={cn(
+                    "mt-2 truncate font-mono text-base font-semibold tabular-nums sm:text-lg",
+                    duesTotals.outstanding > 0
+                      ? "text-expense"
+                      : "text-income",
+                  )}
+                >
+                  {fmtGHS(duesTotals.outstanding)}
+                </p>
+              </Link>
+            </div>
+            <div>
+              <Progress
+                value={Math.min(100, duesTotals.rate)}
+                className={cn(
+                  "h-2",
+                  duesTotals.rate >= 90 && "[&>div]:bg-income",
+                  duesTotals.rate >= 50 &&
+                    duesTotals.rate < 90 &&
+                    "[&>div]:bg-warning",
+                  duesTotals.rate < 50 && "[&>div]:bg-expense",
+                )}
+              />
+              <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {duesTotals.rate}% of expected · {duesTotals.activeMembers}{" "}
+                active {duesTotals.activeMembers === 1 ? "member" : "members"}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-0 overflow-hidden py-0 shadow-none">
+          <div className="flex items-center gap-2 px-5 pt-4 pb-3">
+            <AlertTriangle className="size-4 text-warning" strokeWidth={1.75} />
+            <h2 className="text-sm font-semibold tracking-tight">
+              Needs attention
+            </h2>
+          </div>
+          <div className="divide-y border-t">
+            <AttentionRow
+              to="/dashboard/submissions?status=Submitted"
+              icon={Scale}
+              label="Pending submissions"
+              hint={
+                pending === 0
+                  ? "Nothing waiting for review"
+                  : "Waiting for review"
+              }
+              value={String(pending)}
+              tone={pending > 0 ? "warning" : "income"}
+            />
+            <AttentionRow
+              to="/dashboard/budget"
+              icon={Wallet}
+              label="Budget alerts"
+              hint={
+                budgetAlerts === 0
+                  ? "All categories within plan"
+                  : "Categories over budget"
+              }
+              value={String(budgetAlerts)}
+              tone={budgetAlerts > 0 ? "expense" : "income"}
+            />
+          </div>
+        </Card>
       </div>
 
       {isEmpty ? (
@@ -443,9 +717,15 @@ export default function Overview() {
           <div className="grid gap-6 xl:grid-cols-2">
             <Card className="shadow-none">
               <div className="flex items-center justify-between gap-3 px-6 pb-2">
-                <h2 className="text-sm font-semibold tracking-tight">
-                  Income vs Expenses
-                </h2>
+                <div className="flex items-center gap-2">
+                  <BarChart3
+                    className="size-4 text-primary"
+                    strokeWidth={1.75}
+                  />
+                  <h2 className="text-sm font-semibold tracking-tight">
+                    Income vs Expenses
+                  </h2>
+                </div>
                 <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                   last 6 months
                 </span>
@@ -515,9 +795,12 @@ export default function Overview() {
               onClick={() => navigate("/dashboard/dues")}
             >
               <div className="flex items-center justify-between gap-3 px-6 pb-2">
-                <h2 className="text-sm font-semibold tracking-tight">
-                  Class collection performance
-                </h2>
+                <div className="flex items-center gap-2">
+                  <Users className="size-4 text-primary" strokeWidth={1.75} />
+                  <h2 className="text-sm font-semibold tracking-tight">
+                    Class collection performance
+                  </h2>
+                </div>
                 <Link
                   to="/dashboard/dues"
                   className="font-mono text-[10px] uppercase tracking-wider text-primary hover:underline"
