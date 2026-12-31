@@ -21,6 +21,7 @@ import type * as drive from "../drive.js";
 import type * as driveNode from "../driveNode.js";
 import type * as duesCore from "../duesCore.js";
 import type * as duesMaintenance from "../duesMaintenance.js";
+import type * as emailDeliveryCore from "../emailDeliveryCore.js";
 import type * as emailTemplates from "../emailTemplates.js";
 import type * as errors from "../errors.js";
 import type * as http from "../http.js";
@@ -55,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   driveNode: typeof driveNode;
   duesCore: typeof duesCore;
   duesMaintenance: typeof duesMaintenance;
+  emailDeliveryCore: typeof emailDeliveryCore;
   emailTemplates: typeof emailTemplates;
   errors: typeof errors;
   http: typeof http;

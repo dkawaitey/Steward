@@ -1,5 +1,6 @@
 import { ChevronDown, Link2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { toastFailure } from "@/lib/error-messages";
 
@@ -85,9 +86,10 @@ export default function MembersPage() {
   const perms = usePermissions();
   const isClassLeader = perms.effectiveIsClassLeader;
   const isOrgRole = perms.isOrgRole;
+  const [params] = useSearchParams();
 
   const [query, setQuery] = useState("");
-  const [classFilter, setClassFilter] = useState(isOrgRole ? "all" : (perms.classScope || "all"));
+  const [classFilter, setClassFilter] = useState(params.get("class") ?? (perms.classScope || "all"));
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState<Member | null>(null);
@@ -101,26 +103,35 @@ export default function MembersPage() {
     [members, isOrgRole, perms],
   );
 
+  // The stat cards follow the class filter, so a class leader always sees the
+  // numbers for the class they are looking at.
+  const classScoped = useMemo(
+    () =>
+      classFilter === "all"
+        ? scopedMembers
+        : scopedMembers.filter((m) => m.className === classFilter),
+    [scopedMembers, classFilter],
+  );
+
   const stats = useMemo(() => {
-    const active = scopedMembers.filter(
+    const active = classScoped.filter(
       (m) => m.membershipStatus === "active",
     ).length;
     const classes = new Set(
-      scopedMembers.map((m) => m.className).filter(Boolean),
+      classScoped.map((m) => m.className).filter(Boolean),
     );
     return {
-      total: scopedMembers.length,
+      total: classScoped.length,
       active,
-      inactive: scopedMembers.length - active,
+      inactive: classScoped.length - active,
       classes: classes.size,
     };
-  }, [scopedMembers]);
+  }, [classScoped]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scopedMembers
+    return classScoped
       .filter((m) => {
-        if (classFilter !== "all" && m.className !== classFilter) return false;
         if (q) {
           const haystack = [
             m.memberId,
@@ -138,7 +149,7 @@ export default function MembersPage() {
         return true;
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [scopedMembers, query, classFilter]);
+  }, [classScoped, query]);
 
   // Dues months each member has gone without a record, through the last
   // closed month. Three of them is the automatic dormancy threshold.

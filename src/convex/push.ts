@@ -53,6 +53,12 @@ import {
   summariseDelivery,
   type DeliveryEntry,
 } from "./pushCore";
+import {
+  emailDeliveryAction,
+  formatEmailDeliveryReason,
+  summariseEmailDelivery,
+  type EmailDeliveryEntry,
+} from "./emailDeliveryCore";
 
 /**
  * Web-push notifications for Steward.
@@ -512,6 +518,8 @@ export const triggerDuesReminder = mutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms,
+        source: `${label} dues reminders (sent by ${actorName})`,
+        actorName,
       });
     }
     return {
@@ -674,6 +682,8 @@ export const triggerDuesPayment = mutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
+        source: `Dues payment recorded — ${member.name || member.id}`,
+        actorName: actorDisplayName(authz),
       });
     }
     return { queued: pushes.length, emails: emails.length };
@@ -770,6 +780,8 @@ export const triggerDuesChanged = mutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
+        source: "Dues settings changed",
+        actorName,
       });
     }
     return { queued: pushes.length, emails: emails.length };
@@ -861,6 +873,60 @@ export const logDelivery = internalMutation({
           failures,
           resend: args.resend === true,
         },
+      },
+    });
+
+    return { logged: true, id, ...counts };
+  },
+});
+
+/**
+ * Record the outcome of an email batch in the audit delivery log.
+ *
+ * Written by `brevoNode.deliverMessages` once the Brevo call has returned, so
+ * the entry mirrors the push log: which recipient, which address, and whether
+ * Brevo accepted the message. Failures keep the reason Brevo gave.
+ *
+ * SECURITY: `internalMutation` — only the email action schedules it.
+ */
+export const logEmailDelivery = internalMutation({
+  args: {
+    source: v.string(),
+    actorName: v.string(),
+    entries: v.array(
+      v.object({
+        recipient: v.string(),
+        email: v.string(),
+        status: v.union(v.literal("delivered"), v.literal("failed")),
+        error: v.optional(v.string()),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const entries = args.entries as EmailDeliveryEntry[];
+    if (entries.length === 0) return { logged: false };
+    const now = Date.now();
+    const counts = summariseEmailDelivery(entries);
+    const id = `audit-email-${now}-${Math.random().toString(36).slice(2, 8)}`;
+
+    await ctx.db.insert("records", {
+      collection: "audit",
+      id,
+      value: {
+        id,
+        action: emailDeliveryAction(entries),
+        module: "notifications",
+        actorName: args.actorName.trim() || "Steward",
+        actorEmail: null,
+        memberId: null,
+        recordId: null,
+        timestamp: now,
+        previous: `${counts.total} email(s)`,
+        next: `${counts.sent} sent · ${counts.failed} failed`,
+        reason: formatEmailDeliveryReason(
+          args.source.trim() || "Email",
+          entries,
+        ),
       },
     });
 

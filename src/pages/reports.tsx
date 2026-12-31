@@ -9,6 +9,7 @@ import {
   Printer,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useAction, useQuery } from "convex/react";
 
 import { api } from "@/convex/_generated/api";
@@ -192,6 +193,8 @@ function monthBuckets(from: string, to: string): string[] {
 export default function ReportsPage() {
   const settings = useSettings();
   const perms = usePermissions();
+  const isOrgRole = perms.isOrgRole;
+  const [params] = useSearchParams();
   const transactions = useActiveTransactions();
   const members = useMembers();
   const { records: payments, loaded: paymentsLoaded } =
@@ -200,7 +203,9 @@ export default function ReportsPage() {
   const { records: receipts } = useCollection<Receipt>("receipts");
 
   const [range, setRange] = useState<Range>("year");
-  const [classFilter, setClassFilter] = useState("all");
+  const [classFilter, setClassFilter] = useState(
+    params.get("class") ?? (perms.classScope || "all"),
+  );
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [receivedByFilter, setReceivedByFilter] = useState("all");
   const [issuedByFilter, setIssuedByFilter] = useState("all");
@@ -381,6 +386,14 @@ export default function ReportsPage() {
     const used = new Set(scopedMembers.map((m) => m.className).filter(Boolean));
     return ["Millison", "Reuben", "Romina", "Jacob"].filter((c) => used.has(c));
   }, [scopedMembers]);
+
+  const memberOptions = useMemo(
+    () =>
+      classFilter === "all"
+        ? scopedMembers
+        : scopedMembers.filter((m) => m.className === classFilter),
+    [scopedMembers, classFilter],
+  );
 
   const categoryOptions = useMemo(() => {
     const used = new Set(transactions.map((t) => t.category));
@@ -616,19 +629,25 @@ export default function ReportsPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={classFilter} onValueChange={setClassFilter}>
-              <SelectTrigger className="w-full sm:w-40">
-                <SelectValue placeholder="Class" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All classes</SelectItem>
-                {classOptions.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {isOrgRole ? (
+              <Select value={classFilter} onValueChange={setClassFilter}>
+                <SelectTrigger className="w-full sm:w-40">
+                  <SelectValue placeholder="Class" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All classes</SelectItem>
+                  {classOptions.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex h-9 w-full items-center rounded-md border px-3 text-sm font-medium sm:w-40">
+                {classFilter === "all" ? "All classes" : `${classFilter} Class`}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -792,7 +811,7 @@ export default function ReportsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All members</SelectItem>
-                {scopedMembers.map((m) => (
+                {memberOptions.map((m) => (
                   <SelectItem key={m.id} value={m.id}>
                     {m.name}
                   </SelectItem>

@@ -196,12 +196,16 @@ async function schedulePush(
 async function scheduleEmails(
   ctx: any,
   emails: EmailTarget[],
+  source: string,
+  actorName = "Steward (submission alert)",
 ): Promise<number> {
   if (emails.length === 0) return 0;
   try {
     await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
       emails,
       sms: [],
+      source,
+      actorName,
     });
     return emails.length;
   } catch (error) {
@@ -352,7 +356,11 @@ export const submissionSubmitted = mutation({
     );
 
     const result = await schedulePush(ctx, pushes);
-    const emailCount = await scheduleEmails(ctx, emails);
+    const emailCount = await scheduleEmails(
+      ctx,
+      emails,
+      `Submission submitted — ${args.className} Class — ${args.period}`,
+    );
     return {
       ...result,
       emails: emailCount,
@@ -426,7 +434,11 @@ export const submissionAccepted = mutation({
     });
 
     const result = await schedulePush(ctx, pushes);
-    const emailCount = await scheduleEmails(ctx, emails);
+    const emailCount = await scheduleEmails(
+      ctx,
+      emails,
+      `Submission accepted — ${args.className} Class — ${args.period}`,
+    );
     return {
       ...result,
       emails: emailCount,
@@ -494,7 +506,11 @@ export const submissionRejected = mutation({
     });
 
     const result = await schedulePush(ctx, pushes);
-    const emailCount = await scheduleEmails(ctx, emails);
+    const emailCount = await scheduleEmails(
+      ctx,
+      emails,
+      `Submission rejected — ${args.className} Class — ${args.period}`,
+    );
     return {
       ...result,
       emails: emailCount,

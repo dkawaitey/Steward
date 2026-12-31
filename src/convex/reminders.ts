@@ -171,6 +171,8 @@ export const runWeeklyDuesReminders = internalMutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
+        source: `${label} dues reminders (scheduled)`,
+        actorName: "Steward (scheduled)",
       });
     }
 

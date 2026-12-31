@@ -186,6 +186,8 @@ export const runMonthlyReportEmail = internalMutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
+        source: `Monthly report — ${period}`,
+        actorName: "Steward (scheduled)",
       });
       run.emails = emails.length;
     }

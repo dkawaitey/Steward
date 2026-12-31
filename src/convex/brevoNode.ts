@@ -2,6 +2,8 @@
 
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { EmailDeliveryEntry } from "./emailDeliveryCore";
 
 /**
  * Email and SMS delivery through Brevo.
@@ -132,8 +134,12 @@ export const deliverMessages = internalAction({
       }),
     ),
     sms: v.array(v.object({ to: v.string(), text: v.string() })),
+    /** What triggered this batch, shown in the audit delivery log. */
+    source: v.optional(v.string()),
+    /** Who to attribute the audit entry to. */
+    actorName: v.optional(v.string()),
   },
-  handler: async (_ctx, { emails, sms }) => {
+  handler: async (ctx, { emails, sms, source, actorName }) => {
     const emailKey = process.env.BREVO_API_KEY;
     const fromEmail = process.env.BREVO_EMAIL_FROM;
     // A single account-wide Brevo key works for both products; the SMS-specific
@@ -152,13 +158,22 @@ export const deliverMessages = internalAction({
     let smsSent = 0;
     let smsFailed = 0;
     let skipped = 0;
+    const emailEntries: EmailDeliveryEntry[] = [];
 
     if (emails.length > 0) {
       if (!emailKey || !fromEmail) {
         emailFailed = emails.length;
-        report(
-          "Email is not configured — an Administrator needs to add BREVO_API_KEY and BREVO_EMAIL_FROM in the app Keys tab.",
-        );
+        const notConfigured =
+          "Email is not configured — an Administrator needs to add BREVO_API_KEY and BREVO_EMAIL_FROM in the app Keys tab.";
+        report(notConfigured);
+        for (const email of emails) {
+          emailEntries.push({
+            recipient: email.toName?.trim() || email.to,
+            email: email.to,
+            status: "failed",
+            error: notConfigured,
+          });
+        }
       } else {
         for (const email of emails) {
           try {
@@ -187,17 +202,49 @@ export const deliverMessages = internalAction({
             });
             if (response.ok) {
               emailsSent++;
+              emailEntries.push({
+                recipient: email.toName?.trim() || email.to,
+                email: email.to,
+                status: "delivered",
+              });
             } else {
               emailFailed++;
-              report(`Email to ${email.to} failed: ${await readBrevoError(response)}`);
+              const reason = await readBrevoError(response);
+              report(`Email to ${email.to} failed: ${reason}`);
+              emailEntries.push({
+                recipient: email.toName?.trim() || email.to,
+                email: email.to,
+                status: "failed",
+                error: reason.slice(0, 200),
+              });
             }
           } catch (error) {
             emailFailed++;
-            report(
-              `Email to ${email.to} failed: ${error instanceof Error ? error.message : String(error)}`,
-            );
+            const reason =
+              error instanceof Error ? error.message : String(error);
+            report(`Email to ${email.to} failed: ${reason}`);
+            emailEntries.push({
+              recipient: email.toName?.trim() || email.to,
+              email: email.to,
+              status: "failed",
+              error: reason.slice(0, 200),
+            });
           }
         }
+      }
+    }
+
+    // Write the per-recipient outcome to the audit delivery log. Best effort:
+    // a logging problem must never turn into a failed send.
+    if (emailEntries.length > 0) {
+      try {
+        await ctx.runMutation(internal.push.logEmailDelivery, {
+          source: source?.trim() || "Email",
+          actorName: actorName?.trim() || "Steward",
+          entries: emailEntries,
+        });
+      } catch (logErr) {
+        console.error("[steward] logEmailDelivery failed:", logErr);
       }
     }
 
