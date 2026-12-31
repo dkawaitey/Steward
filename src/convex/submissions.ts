@@ -394,9 +394,9 @@ export const submissionAccepted = mutation({
     const classLeaderIds = new Set(classLeaders.map((m) => m.id));
 
     for (const sub of subs) {
-      // Skip the caller's own device
-      if (sub.userId === (userId as unknown as string)) continue;
-
+      // A Class Leader's own device is notified even when they reviewed the
+      // submission themselves (dual-role reviewer), so the decision reaches
+      // them on every channel they enabled.
       const member = memberByEmail(members, sub.email);
       if (!member || !isClassLeaderFor(member, args.className)) {
         continue;
@@ -475,8 +475,8 @@ export const submissionRejected = mutation({
     const classLeaderIds = new Set(classLeaders.map((m) => m.id));
 
     for (const sub of subs) {
-      if (sub.userId === (userId as unknown as string)) continue;
-
+      // Same as acceptance: the Class Leader's own device is included when
+      // they reviewed the submission themselves.
       const member = memberByEmail(members, sub.email);
       if (!member || !isClassLeaderFor(member, args.className)) {
         continue;

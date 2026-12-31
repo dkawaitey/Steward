@@ -540,8 +540,10 @@ export default function SubmissionsPage() {
     try {
       await fn();
       toast.success(success);
+      return true;
     } catch (error) {
       toastFailure(error, "Reviewing a class submission");
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -935,7 +937,8 @@ export default function SubmissionsPage() {
                 memberId: perms.linkedMember?.id ?? null,
               }, opts),
             "Submission accepted — collection recorded and receipt issued",
-          ).then(async () => {
+          ).then(async (ok) => {
+            if (!ok) return;
             // Notify the Class Leader server-side
             try {
               const pushResult = await convex.mutation(
@@ -1016,7 +1019,8 @@ export default function SubmissionsPage() {
                 memberId: perms.linkedMember?.id ?? null,
               }, reason),
             "Submission rejected with reason",
-          ).then(async () => {
+          ).then(async (ok) => {
+            if (!ok) return;
             // Notify the Class Leader server-side with the rejection reason
             try {
               const pushResult = await convex.mutation(
