@@ -675,22 +675,20 @@ export const triggerDuesPayment = mutation({
     }
 
     if (pushes.length > 0) {
-      // Quiet: this notice is for one member about their own payment, not a
-      // reminder or announcement, so it is delivered without a delivery entry
-      // in the audit log. Otherwise every recorded payment would add a row and
-      // bury the reminders a leader actually reads.
+      // Logged like the receipt email so the delivery trail shows each device
+      // the payment notice reached, and a device the push service refused can
+      // be retried from the Audit Log instead of failing unseen.
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
         source: `Dues payment ${kind === "updated" ? "updated" : "recorded"} — ${member.name || linkedAddress}`,
         actorName: actorDisplayName(authz),
-        quiet: true,
       });
     }
     if (emails.length > 0) {
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
-        source: `Dues payment ${kind === "updated" ? "updated" : "recorded"} — ${member.name || member.id}`,
+        source: `Dues payment ${kind === "updated" ? "updated" : "recorded"} — ${member.name || linkedAddress || member.id}`,
         actorName: actorDisplayName(authz),
       });
     }

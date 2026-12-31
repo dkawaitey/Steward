@@ -18,9 +18,10 @@ import { deviceLabel, type DeliveryEntry } from "./pushCore";
  * the device belongs to, the device, and whether the push service accepted it.
  * That gives a leader an answer to "who actually got the reminder?" and the
  * failures the Audit Log's resend button works from. Two kinds of send stay
- * out of that trail: a single-member notice the caller marks `quiet` (recording
- * a payment would otherwise bury the log in entries nobody reads), and devices
- * the push service reports as gone (404/410), which are pruned instead.
+ * out of that trail: a notice the caller marks `quiet`, and devices the push
+ * service reports as gone (404/410), which are pruned instead. Recording a
+ * member's dues does not mark its notice quiet, so the push outcome sits next
+ * to the receipt email in the delivery log.
  *
  * SECURITY: `internalAction`, never a client-callable action. Making it public
  * would let any caller push arbitrary notifications to arbitrary endpoints
