@@ -17,11 +17,10 @@ import { deviceLabel, type DeliveryEntry } from "./pushCore";
  * the `logDelivery` internal mutation): one line per device naming the member
  * the device belongs to, the device, and whether the push service accepted it.
  * That gives a leader an answer to "who actually got the reminder?" and the
- * failures the Audit Log's resend button works from. Two kinds of send stay
- * out of that trail: a notice the caller marks `quiet`, and devices the push
- * service reports as gone (404/410), which are pruned instead. Recording a
- * member's dues does not mark its notice quiet, so the push outcome sits next
- * to the receipt email in the delivery log.
+ * failures the Audit Log's resend button works from. Only a successful send
+ * the caller marks `quiet` stays out of that trail: any failed or removed
+ * device is logged so a push failure is never hidden. Devices the push service
+ * reports as gone (404/410) are both logged and then pruned.
  *
  * SECURITY: `internalAction`, never a client-callable action. Making it public
  * would let any caller push arbitrary notifications to arbitrary endpoints
@@ -59,18 +58,46 @@ export const deliverPushes = internalAction({
     const publicKey = process.env.VAPID_PUBLIC_KEY;
     const privateKey = process.env.VAPID_PRIVATE_KEY;
 
-    // Missing VAPID keys — don't throw, report the problem.
+    const logOutcome = async (
+      entries: DeliveryEntry[],
+      message: { title: string; body: string; url: string },
+    ) => {
+      try {
+        await ctx.runMutation(internal.push.logDelivery, {
+          source: source?.trim() || "Push notifications",
+          actorName: actorName?.trim() || "Steward (scheduled)",
+          entries,
+          message,
+          resend: resend === true,
+        });
+      } catch (logErr) {
+        console.error("[steward] logDelivery failed:", logErr);
+      }
+    };
+
+    // Missing VAPID keys — don't throw, report the problem. Every target is a
+    // failed push, so record the failure in the audit log before returning.
     if (!publicKey || !privateKey) {
-      console.error(
-        "[steward] deliverPushes: VAPID keys not configured (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY). " +
-          "An Administrator needs to add them in the app Keys tab.",
-      );
-      return {
-        sent: 0,
-        total: pushes.length,
-        error:
-          "Push notifications are not configured — VAPID keys are missing. An Administrator needs to add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the app Keys tab.",
-      };
+      const error =
+        "Push notifications are not configured — VAPID keys are missing. An Administrator needs to add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the app Keys tab.";
+      console.error("[steward] deliverPushes:", error);
+      if (pushes.length > 0) {
+        await logOutcome(
+          pushes.map((p) => ({
+            memberName: p.memberName?.trim() || "Unknown member",
+            device: p.device?.trim() || deviceLabel(null, p.endpoint),
+            endpoint: p.endpoint,
+            status: "failed" as const,
+            error: "VAPID keys are missing",
+          })),
+          {
+            title: pushes[0].title,
+            body: pushes[0].body,
+            url: pushes[0].url,
+          },
+        );
+      }
+      return { sent: 0, total: pushes.length, error };
     }
 
     if (pushes.length === 0) {
@@ -133,25 +160,16 @@ export const deliverPushes = internalAction({
     // Write the per-device outcome to the audit trail. Best effort: a logging
     // problem must never turn into a "delivery failed" for the caller.
     //
-    // Devices the push service no longer recognises (404/410) are left out:
-    // the subscription is pruned below, and a dead endpoint is not an outcome
-    // a leader can act on, so it would only clutter the log.
-    if (quiet !== true) {
-      try {
-        await ctx.runMutation(internal.push.logDelivery, {
-          source: source?.trim() || "Push notifications",
-          actorName: actorName?.trim() || "Steward (scheduled)",
-          entries: results.filter((entry) => entry.status !== "removed"),
-          message: {
-            title: pushes[0].title,
-            body: pushes[0].body,
-            url: pushes[0].url,
-          },
-          resend: resend === true,
-        });
-      } catch (logErr) {
-        console.error("[steward] logDelivery failed:", logErr);
-      }
+    // A quiet batch skips the log only when every device accepted the message;
+    // any failure (refused or gone) is always recorded so it cannot hide. Gone
+    // devices (404/410) are still pruned below.
+    const hasFailure = results.some((entry) => entry.status !== "delivered");
+    if (results.length > 0 && (quiet !== true || hasFailure)) {
+      await logOutcome(results, {
+        title: pushes[0].title,
+        body: pushes[0].body,
+        url: pushes[0].url,
+      });
     }
 
     // Prune dead subscriptions via a mutation (action can't write DB directly).

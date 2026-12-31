@@ -863,7 +863,9 @@ export const logDelivery = internalMutation({
         id,
         action: args.resend
           ? "PUSH NOTIFICATIONS RESENT"
-          : "PUSH NOTIFICATIONS DELIVERED",
+          : counts.delivered === 0
+            ? "PUSH NOTIFICATIONS FAILED"
+            : "PUSH NOTIFICATIONS DELIVERED",
         module: "notifications",
         actorName: args.actorName,
         actorEmail: null,
