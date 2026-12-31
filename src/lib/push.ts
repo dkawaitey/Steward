@@ -172,19 +172,25 @@ export function getPushPermission(): NotificationPermission | "unsupported" {
  *
  * Called by whoever took the cash, right after the payment is saved. Best
  * effort on purpose: the money is already booked, so a delivery problem must
- * never look like a failed save. Returns how many devices were notified.
+ * never look like a failed save. Returns how many devices and email addresses
+ * were notified.
  */
+export interface DuesPaymentNoticeResult {
+  devices: number;
+  emails: number;
+}
+
 export async function notifyDuesPaymentRecorded(
   paymentId: string,
-): Promise<number> {
+): Promise<DuesPaymentNoticeResult> {
   try {
     const result = await convex.mutation(api.push.triggerDuesPayment, {
       paymentId,
     });
-    return result?.queued ?? 0;
+    return { devices: result?.queued ?? 0, emails: result?.emails ?? 0 };
   } catch (error) {
     logFailure("Push notifications: dues payment recorded", error);
-    return 0;
+    return { devices: 0, emails: 0 };
   }
 }
 

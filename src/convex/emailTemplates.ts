@@ -295,6 +295,81 @@ export function renderDuesReminderEmail(
 }
 
 /* ------------------------------------------------------------------ */
+/* Dues payment received                                               */
+/* ------------------------------------------------------------------ */
+
+export interface DuesPaymentEmailInput {
+  /** First name used in the greeting. */
+  memberName: string;
+  ministry: string;
+  /** Human-readable period, e.g. "March 2026". */
+  periodLabel: string;
+  /** Pesewas. */
+  amount: number;
+  method: string;
+  /** First name of the person who recorded the payment. */
+  recordedBy?: string;
+  receiptNumber?: string;
+}
+
+export function renderDuesPaymentEmail(
+  input: DuesPaymentEmailInput,
+): RenderedEmail {
+  const { memberName, ministry, periodLabel, amount, method } = input;
+  const recordedBy = input.recordedBy?.trim() ?? "";
+  const receiptNumber = input.receiptNumber?.trim() ?? "";
+  const subject = `${ministry} — dues received for ${periodLabel}`;
+
+  const text = [
+    `Dear ${memberName},`,
+    "",
+    `Your ${ministry} monthly dues for ${periodLabel} have been recorded.`,
+    "",
+    `  Amount received: ${money(amount)}`,
+    `  Payment method:  ${method}`,
+    ...(recordedBy ? [`  Recorded by:     ${recordedBy}`] : []),
+    ...(receiptNumber ? [`  Receipt number:  ${receiptNumber}`] : []),
+    "",
+    "Thank you for your faithful giving.",
+  ].join("\n");
+
+  const bodyHtml = `
+                <p style="margin:0 0 16px;font-size:16px;color:${TEXT};">Dear ${escapeHtml(memberName)},</p>
+                <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:${MUTED};">
+                  Your monthly dues for
+                  <strong style="color:${TEXT};font-weight:600;">${escapeHtml(periodLabel)}</strong>
+                  have been recorded. Here is what the ministry records show:
+                </p>
+                ${figuresTable([
+                  { label: "Amount received", value: escapeHtml(money(amount)), emphasis: true },
+                  { label: "Payment method", value: escapeHtml(method) },
+                  ...(recordedBy
+                    ? [{ label: "Recorded by", value: escapeHtml(recordedBy) }]
+                    : []),
+                  ...(receiptNumber
+                    ? [{ label: "Receipt number", value: escapeHtml(receiptNumber) }]
+                    : []),
+                ])}
+                <p style="margin:22px 0 0;font-size:15px;line-height:1.6;color:${MUTED};">
+                  Thank you for your faithful giving.
+                </p>`;
+
+  return {
+    subject,
+    text,
+    html: renderEmailLayout({
+      ministry,
+      tag: "Dues Received",
+      heading: "Dues Received",
+      preheader: `${money(amount)} received for ${periodLabel}.`,
+      subject,
+      bodyHtml,
+      footerNote: `Sent by Steward on behalf of ${ministry}. Your receipt is kept in the app.`,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Dues rate change                                                    */
 /* ------------------------------------------------------------------ */
 

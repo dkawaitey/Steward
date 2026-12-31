@@ -174,12 +174,20 @@ export function DuesPaymentForm({
           },
           actor,
         );
-        // The member's own devices hear about it, with the receipt detail.
+        // The member's own devices and email hear about it, with the receipt detail.
         const notified = await notifyDuesPaymentRecorded(record.id);
+        const notifiedParts = [
+          notified.devices > 0
+            ? `${notified.devices} device${notified.devices === 1 ? "" : "s"}`
+            : null,
+          notified.emails > 0
+            ? `${notified.emails} email${notified.emails === 1 ? "" : "s"}`
+            : null,
+        ].filter((part): part is string => part !== null);
         toast.success("Payment recorded", {
           description:
-            notified > 0
-              ? `${periodLabel(period)} — receipt issued, and the member was notified on ${notified} device${notified === 1 ? "" : "s"}.`
+            notifiedParts.length > 0
+              ? `${periodLabel(period)} — receipt issued, and the member was notified by ${notifiedParts.join(" and ")}.`
               : `${periodLabel(period)} — balance updates automatically.`,
         });
         // Cash that arrives for a period already closed by an accepted

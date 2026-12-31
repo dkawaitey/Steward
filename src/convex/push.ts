@@ -8,6 +8,7 @@ import {
   canHoldClassLeaderDuties,
   firstName,
   getUserAuthz,
+  isOrgRole,
   isReviewerPosition,
   normalizePosition,
 } from "./authz";
@@ -17,7 +18,7 @@ import {
   WEEKLY_REMINDER_SCHEDULE,
   clampSms,
   deliverableEmail,
-  duesPaymentNotice,
+  duesPaymentSummary,
   paymentNoticeInScope,
   duesAmountForPeriod,
   loadDuesPayments,
@@ -33,6 +34,7 @@ import {
 } from "./duesCore";
 import {
   renderDuesChangedEmail,
+  renderDuesPaymentEmail,
   renderDuesReminderEmail,
 } from "./emailTemplates";
 import {
@@ -331,6 +333,9 @@ async function callerCanManageClass(
   // ("admin", "classLeader") grant the same access as the display labels.
   const position = normalizePosition(member.leadershipPosition);
   if (position === "Class Leader") return member.className === className;
+  // Org-level finance roles keep their org-wide reach even when they also
+  // carry Class Leader duties for their own class.
+  if (isReviewerPosition(member.leadershipPosition)) return true;
   // A member-level position that also serves as Class Leader (Secretary,
   // Organizer, Evangelism Coordinator) acts for its own class only.
   if (member.alsoClassLeader === true && canHoldClassLeaderDuties(member.leadershipPosition)) {
@@ -340,10 +345,7 @@ async function callerCanManageClass(
   // submission reviewer, so they are named here rather than through the
   // reviewer positions.
   if (position === "Youth President") return true;
-  // Org-level roles (Administrator, Finance Head, Treasurer) may act for
-  // whichever class the page is switched to. The UI already makes them choose
-  // one class before reminders can be sent.
-  return isReviewerPosition(member.leadershipPosition);
+  return false;
 }
 
 /** Whether the caller may change dues settings (Administrator / Finance Head). */
@@ -533,7 +535,8 @@ export const triggerDuesPayment = mutation({
   args: { paymentId: v.string() },
   handler: async (ctx, { paymentId }) => {
     const authz = await getUserAuthz(ctx);
-    if (!canEditCollection(authz, "dues")) {
+    const mayRecordDues = canEditCollection(authz, "dues");
+    if (!mayRecordDues && authz.role !== "ordinary") {
       throw new ConvexError(
         "Only someone who records dues can notify the member.",
       );
@@ -545,13 +548,35 @@ export const triggerDuesPayment = mutation({
         q.eq("collection", "dues").eq("id", paymentId),
       )
       .first();
-    if (!paymentRow) return { queued: 0 };
+    if (!paymentRow) return { queued: 0, emails: 0 };
     const payment = paymentRow.value as Record<string, unknown>;
     const memberId = payment.memberId;
-    if (typeof memberId !== "string" || !memberId) return { queued: 0 };
+    if (typeof memberId !== "string" || !memberId) {
+      return { queued: 0, emails: 0 };
+    }
     const member = (await loadMembers(ctx)).find((m) => m.id === memberId);
-    if (!member) return { queued: 0 };
-    if (!paymentNoticeInScope(authz.classScope, member)) {
+    if (!member) return { queued: 0, emails: 0 };
+
+    // A Member recording their own dues may confirm the receipt to their own
+    // account; everyone else stays inside their class, except org-level roles
+    // (even a treasurer who also leads a class), who reach every class.
+    const linkedAddress = member.accountLinkedEmail?.trim().toLowerCase() ?? null;
+    const ownPayment =
+      authz.role === "ordinary" &&
+      !!linkedAddress &&
+      linkedAddress === authz.email?.trim().toLowerCase();
+    if (!mayRecordDues && !ownPayment) {
+      throw new ConvexError(
+        "Only someone who records dues can notify the member.",
+      );
+    }
+    if (
+      !ownPayment &&
+      !paymentNoticeInScope(
+        isOrgRole(authz.role) ? null : authz.classScope,
+        member,
+      )
+    ) {
       throw new ConvexError("That member is not in your class.");
     }
 
@@ -569,35 +594,69 @@ export const triggerDuesPayment = mutation({
         ? ((receipt.value as Record<string, unknown>).number as string)
         : null;
 
-    // Only the member's own linked login is notified; waived, deleted and
-    // zero-value payments produce no notice.
-    const notice = duesPaymentNotice(
-      member,
+    // Waived, deleted and zero-value payments produce no notice.
+    const summary = duesPaymentSummary(
       payment as unknown as RecordedDuesPayment,
       receiptNumber,
     );
-    if (!notice) return { queued: 0 };
+    if (!summary) return { queued: 0, emails: 0 };
 
     const prefs = notificationPrefsIndex(
       await ctx.db.query("notificationPrefs").collect(),
     );
-    if (!wantsNotification(prefs, notice.address, "duesPayments")) {
-      return { queued: 0 };
+    if (
+      !wantsNotification(
+        prefs,
+        preferenceAddress(member.accountLinkedEmail, member.email),
+        "duesPayments",
+      )
+    ) {
+      return { queued: 0, emails: 0 };
     }
 
-    const subs = (await ctx.db.query("pushSubscriptions").collect()).filter(
-      (sub) => sub.email?.trim().toLowerCase() === notice.address,
-    );
-    const pushes: PushTarget[] = subs.map((sub) => ({
-      endpoint: sub.endpoint,
-      p256dh: sub.p256dh,
-      auth: sub.auth,
-      title: notice.title,
-      body: notice.body,
-      url: "/dashboard/dues",
-      memberName: member.name || notice.address,
-      device: deviceLabel(sub.userAgent, sub.endpoint),
-    }));
+    const pushes: PushTarget[] = [];
+    if (linkedAddress) {
+      const subs = (await ctx.db.query("pushSubscriptions").collect()).filter(
+        (sub) => sub.email?.trim().toLowerCase() === linkedAddress,
+      );
+      for (const sub of subs) {
+        pushes.push({
+          endpoint: sub.endpoint,
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+          title: summary.title,
+          body: summary.detail,
+          url: "/dashboard/dues",
+          memberName: member.name || linkedAddress,
+          device: deviceLabel(sub.userAgent, sub.endpoint),
+        });
+      }
+    }
+
+    // The receipt email reaches a member who has no device subscription, and a
+    // member whose own address is on file even when no login is linked yet.
+    const emails: EmailTarget[] = [];
+    const emailAddress =
+      deliverableEmail(member.accountLinkedEmail) ??
+      deliverableEmail(member.email);
+    if (emailAddress) {
+      const ministry = resolveMinistryName(await loadSettings(ctx));
+      emails.push({
+        to: emailAddress,
+        ...(member.name ? { toName: member.name } : {}),
+        ...renderDuesPaymentEmail({
+          memberName: firstName(member.name) ?? "member",
+          ministry,
+          periodLabel: summary.periodLabel || "monthly dues",
+          amount: summary.amount,
+          method: summary.method,
+          ...(summary.recordedBy ? { recordedBy: summary.recordedBy } : {}),
+          ...(summary.receiptNumber
+            ? { receiptNumber: summary.receiptNumber }
+            : {}),
+        }),
+      });
+    }
 
     if (pushes.length > 0) {
       // Quiet: this notice is for one member about their own payment, not a
@@ -606,12 +665,18 @@ export const triggerDuesPayment = mutation({
       // bury the reminders a leader actually reads.
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
-        source: `Dues payment recorded — ${member.name || notice.address}`,
+        source: `Dues payment recorded — ${member.name || linkedAddress}`,
         actorName: actorDisplayName(authz),
         quiet: true,
       });
     }
-    return { queued: pushes.length };
+    if (emails.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
+        emails,
+        sms: [],
+      });
+    }
+    return { queued: pushes.length, emails: emails.length };
   },
 });
 

@@ -479,28 +479,38 @@ export function paymentNoticeInScope(
   return !classScope || member.className === classScope;
 }
 
+/** The facts and wording of a recorded-payment notice, independent of channel. */
+export interface DuesPaymentSummary {
+  /** Pesewas actually received. */
+  amount: number;
+  /** Period key, YYYY-MM, or empty when the record has none. */
+  period: string;
+  /** Human-readable period, or empty when the record has none. */
+  periodLabel: string;
+  method: string;
+  /** First name of the person who recorded the payment. */
+  recordedBy: string;
+  receiptNumber: string | null;
+  title: string;
+  /** One-line detail: amount · method · recorded by … · receipt …. */
+  detail: string;
+}
+
 /**
- * Build the notice for a recorded dues payment, or null when nothing is sent.
+ * Build the facts of a recorded dues payment, or null when nothing is sent.
  *
- * Only the member's linked login receives it: that link is the one place the
- * app decides who an account is, and the contact address on the record may
- * belong to someone else. Waived, soft-deleted and zero-value payments send
- * nothing, and every figure quoted comes from the payment record rather than
- * from the caller.
+ * Waived, soft-deleted and zero-value payments produce no notice. Every figure
+ * quoted comes from the recorded payment rather than from the caller, so the
+ * same facts drive the push notice and the receipt email.
  */
-export function duesPaymentNotice(
-  member: MemberRecord,
+export function duesPaymentSummary(
   payment: RecordedDuesPayment,
   receiptNumber: string | null,
-): DuesPaymentNotice | null {
-  if (member.deletedAt) return null;
+): DuesPaymentSummary | null {
   if (payment.deletedAt != null || payment.waived === true) return null;
   const amount =
     typeof payment.amountPaid === "number" ? payment.amountPaid : 0;
   if (!(amount > 0)) return null;
-
-  const address = member.accountLinkedEmail?.trim().toLowerCase();
-  if (!address) return null;
 
   const period = typeof payment.period === "string" ? payment.period : "";
   const method =
@@ -524,9 +534,43 @@ export function duesPaymentNotice(
     .join(" · ");
 
   return {
-    address,
+    amount,
+    period,
+    periodLabel: period ? periodLabel(period) : "",
+    method,
+    recordedBy,
+    receiptNumber,
     title: period ? `Dues received · ${periodLabel(period)}` : "Dues received",
-    body: detail,
+    detail,
+  };
+}
+
+/**
+ * Build the push notice for a recorded dues payment, or null when nothing is
+ * sent.
+ *
+ * Only the member's linked login receives it: that link is the one place the
+ * app decides who an account is, and the contact address on the record may
+ * belong to someone else. Waived, soft-deleted and zero-value payments send
+ * nothing, and every figure quoted comes from the payment record rather than
+ * from the caller.
+ */
+export function duesPaymentNotice(
+  member: MemberRecord,
+  payment: RecordedDuesPayment,
+  receiptNumber: string | null,
+): DuesPaymentNotice | null {
+  if (member.deletedAt) return null;
+  const summary = duesPaymentSummary(payment, receiptNumber);
+  if (!summary) return null;
+
+  const address = member.accountLinkedEmail?.trim().toLowerCase();
+  if (!address) return null;
+
+  return {
+    address,
+    title: summary.title,
+    body: summary.detail,
   };
 }
 

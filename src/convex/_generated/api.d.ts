@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as __tests___convexTestHarness from "../__tests__/convexTestHarness.js";
 import type * as __tests___monthlyReportFixture from "../__tests__/monthlyReportFixture.js";
 import type * as auth from "../auth.js";
 import type * as auth_emailOtp from "../auth/emailOtp.js";
@@ -27,6 +28,7 @@ import type * as monthlyReports from "../monthlyReports.js";
 import type * as notificationCore from "../notificationCore.js";
 import type * as notificationPrefs from "../notificationPrefs.js";
 import type * as push from "../push.js";
+import type * as pushCore from "../pushCore.js";
 import type * as pushNode from "../pushNode.js";
 import type * as reminders from "../reminders.js";
 import type * as reportCore from "../reportCore.js";
@@ -40,6 +42,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "__tests__/convexTestHarness": typeof __tests___convexTestHarness;
   "__tests__/monthlyReportFixture": typeof __tests___monthlyReportFixture;
   auth: typeof auth;
   "auth/emailOtp": typeof auth_emailOtp;
@@ -59,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   notificationCore: typeof notificationCore;
   notificationPrefs: typeof notificationPrefs;
   push: typeof push;
+  pushCore: typeof pushCore;
   pushNode: typeof pushNode;
   reminders: typeof reminders;
   reportCore: typeof reportCore;
