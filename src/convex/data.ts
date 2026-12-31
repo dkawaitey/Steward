@@ -299,33 +299,6 @@ export async function isDuesReceiptForDuesEditor(
     ? (existing.value as Record<string, unknown>)
     : null;
 
-  if (before) {
-    // Following the payment (soft delete / restore in the dues module): only
-    // the receipt this payment already issued, and only while what it says
-    // about the money stays identical.
-    if (before.duesPaymentId !== paymentId) return false;
-    for (const field of [
-      "type",
-      "amount",
-      "number",
-      "verificationCode",
-      "date",
-      "reference",
-    ]) {
-      if (before[field] !== receipt[field]) return false;
-    }
-  } else {
-    // A fresh receipt: exactly the one a cash dues payment produces.
-    if (receipt.type !== "Monthly Dues") return false;
-    if (
-      typeof receipt.amount !== "number" ||
-      !Number.isFinite(receipt.amount) ||
-      receipt.amount <= 0
-    ) {
-      return false;
-    }
-  }
-
   const payment = await ctx.db
     .query("records")
     .withIndex("by_collection_id", (q) =>
@@ -334,8 +307,49 @@ export async function isDuesReceiptForDuesEditor(
     .first();
   if (!payment) return false;
   const dues = payment.value as Record<string, unknown>;
-  if (!before) {
-    if (dues.deletedAt != null || dues.waived === true) return false;
+  const paymentActive = dues.deletedAt == null && dues.waived !== true;
+
+  if (before) {
+    // Only the receipt this payment already issued may change.
+    if (before.duesPaymentId !== paymentId) return false;
+    // What identifies the receipt and its period never changes.
+    for (const field of [
+      "type",
+      "number",
+      "verificationCode",
+      "reference",
+    ]) {
+      if (before[field] !== receipt[field]) return false;
+    }
+    if (paymentActive) {
+      // A corrected payment may move the receipt's amount and date, but only
+      // to the values now recorded on the payment itself.
+      if (receipt.amount !== dues.amountPaid) return false;
+      if (
+        typeof dues.paidAt === "string" &&
+        dues.paidAt &&
+        receipt.date !== dues.paidAt
+      ) {
+        return false;
+      }
+    } else {
+      // Waived or deleted payment: follow only the cancellation or soft
+      // delete/restore, keeping the money figures as issued.
+      for (const field of ["amount", "date"]) {
+        if (before[field] !== receipt[field]) return false;
+      }
+    }
+  } else {
+    // A fresh receipt: exactly the one a cash dues payment produces.
+    if (!paymentActive) return false;
+    if (receipt.type !== "Monthly Dues") return false;
+    if (
+      typeof receipt.amount !== "number" ||
+      !Number.isFinite(receipt.amount) ||
+      receipt.amount <= 0
+    ) {
+      return false;
+    }
     if (dues.amountPaid !== receipt.amount) return false;
   }
 

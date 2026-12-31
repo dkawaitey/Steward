@@ -211,6 +211,62 @@ describe("dues receipts — one class only", () => {
     ).toBe(false);
   });
 
+  it("lets a Class Leader update a receipt to follow a corrected payment", async () => {
+    const corrected = {
+      ...MILLISON_PAYMENT,
+      amountPaid: 1500,
+      paidAt: "2026-03-06",
+    };
+    expect(
+      await isDuesReceiptForDuesEditor(
+        receiptCtx({
+          ...store(),
+          dues: [corrected, REUBEN_PAYMENT],
+          receipts: [receipt()],
+        }),
+        authz("class-leader", MILLISON),
+        "r1",
+        receipt({ amount: 1500, date: "2026-03-06" }),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses a corrected receipt that does not match the payment amount", async () => {
+    const corrected = {
+      ...MILLISON_PAYMENT,
+      amountPaid: 1500,
+      paidAt: "2026-03-06",
+    };
+    expect(
+      await isDuesReceiptForDuesEditor(
+        receiptCtx({
+          ...store(),
+          dues: [corrected, REUBEN_PAYMENT],
+          receipts: [receipt()],
+        }),
+        authz("class-leader", MILLISON),
+        "r1",
+        receipt({ amount: 1200, date: "2026-03-06" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("lets a Class Leader cancel the receipt of a waived payment", async () => {
+    const waived = { ...MILLISON_PAYMENT, amountPaid: 0, waived: true };
+    expect(
+      await isDuesReceiptForDuesEditor(
+        receiptCtx({
+          ...store(),
+          dues: [waived, REUBEN_PAYMENT],
+          receipts: [receipt()],
+        }),
+        authz("class-leader", MILLISON),
+        "r1",
+        receipt({ status: "Cancelled" }),
+      ),
+    ).toBe(true);
+  });
+
   it("fails closed when the payment's member cannot be resolved", async () => {
     expect(
       await isDuesReceiptForDuesEditor(

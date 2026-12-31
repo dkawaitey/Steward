@@ -1057,6 +1057,63 @@ function linkedReceipts(
     .filter((r) => r[key] === id);
 }
 
+/**
+ * Issue the official receipt a paid dues record produces. Waived periods are
+ * excused, so callers check that first.
+ */
+async function issueDuesReceipt(
+  record: DuesPayment,
+  actor: AuditActor,
+): Promise<void> {
+  const members = membersStore.getSnapshot();
+  const member = members.find((m) => m.id === record.memberId);
+  // Dues are received by the class's Class Leader, even when an
+  // Administrator records the payment for the class. Fall back to whoever
+  // recorded it when the class has no leader on the register.
+  const receivedBy = classLeaderNameFor(members, member?.className ?? "");
+  await createReceipt(
+    {
+      type: "Monthly Dues",
+      particulars: `Monthly dues — ${periodLabel(record.period)}`,
+      amount: record.amountPaid,
+      date: record.paidAt,
+      receivedBy: receivedBy ?? record.recordedBy,
+      issuedBy: record.recordedBy,
+      ...duesReceiptFields(record, member),
+      duesPaymentId: record.id,
+    },
+    actor,
+  );
+}
+
+/**
+ * Keep an issued dues receipt in step with a corrected payment: same number
+ * and verification code, new amount and date.
+ */
+async function correctDuesReceipt(
+  receipt: Receipt,
+  record: DuesPayment,
+  actor: AuditActor,
+): Promise<void> {
+  const amount = record.amountPaid;
+  const date = record.paidAt;
+  if (receipt.amount === amount && receipt.date === date) return;
+  const store = getOrCreateCollectionStore<Receipt>("receipts");
+  const next: Receipt = { ...receipt, amount, date, updatedAt: Date.now() };
+  await upsertRecord("receipts", next);
+  store.put(next);
+  await writeAudit({
+    ...actorOf(actor),
+    memberId: record.memberId,
+    action: "Receipt corrected",
+    module: "receipts",
+    recordId: receipt.id,
+    previous: JSON.stringify({ amount: receipt.amount, date: receipt.date }),
+    next: JSON.stringify({ amount: next.amount, date: next.date }),
+    reason: `Payment corrected for ${periodLabel(record.period)}`,
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Members — the Member Directory is the source of truth               */
 /* ------------------------------------------------------------------ */
@@ -1458,25 +1515,7 @@ export async function createDuesPayment(
   // Every cash payment automatically gets an official receipt (waived
   // periods are excused, so nothing is issued for them).
   if (!record.waived && record.amountPaid > 0) {
-    const members = membersStore.getSnapshot();
-    const member = members.find((m) => m.id === record.memberId);
-    // Dues are received by the class's Class Leader, even when an
-    // Administrator records the payment for the class. Fall back to whoever
-    // recorded it when the class has no leader on the register.
-    const receivedBy = classLeaderNameFor(members, member?.className ?? "");
-    await createReceipt(
-      {
-        type: "Monthly Dues",
-        particulars: `Monthly dues — ${periodLabel(record.period)}`,
-        amount: record.amountPaid,
-        date: record.paidAt,
-        receivedBy: receivedBy ?? record.recordedBy,
-        issuedBy: record.recordedBy,
-        ...duesReceiptFields(record, member),
-        duesPaymentId: record.id,
-      },
-      actor,
-    );
+    await issueDuesReceipt(record, actor);
   }
   return record;
 }
@@ -1505,6 +1544,31 @@ export async function updateDuesPayment(
     previous: JSON.stringify({ amount: existing.amountPaid, method: existing.method }),
     next: JSON.stringify({ amount: next.amountPaid, method: next.method }),
   });
+
+  // The official receipt follows the corrected payment.
+  if (next.deletedAt === null) {
+    const live = linkedReceipts("duesPaymentId", id).filter(
+      (r) => r.deletedAt === null,
+    );
+    if (next.waived) {
+      // A waived period is excused, so its receipt must not stay valid.
+      for (const receipt of live) {
+        if (receipt.status === "Valid") {
+          await cancelReceipt(receipt.id, actor, "Payment corrected to waived");
+        }
+      }
+    } else if (next.amountPaid > 0) {
+      const valid = live.filter((r) => r.status === "Valid");
+      if (valid.length === 0) {
+        // Corrected from waived to paid: issue the receipt it never had.
+        if (existing.waived === true) await issueDuesReceipt(next, actor);
+      } else {
+        for (const receipt of valid) {
+          await correctDuesReceipt(receipt, next, actor);
+        }
+      }
+    }
+  }
 }
 
 export async function deleteDuesPayment(
