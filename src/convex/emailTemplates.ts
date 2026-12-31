@@ -310,6 +310,8 @@ export interface DuesPaymentEmailInput {
   /** First name of the person who recorded the payment. */
   recordedBy?: string;
   receiptNumber?: string;
+  /** True when an existing payment was corrected instead of recorded. */
+  updated?: boolean;
 }
 
 export function renderDuesPaymentEmail(
@@ -318,12 +320,17 @@ export function renderDuesPaymentEmail(
   const { memberName, ministry, periodLabel, amount, method } = input;
   const recordedBy = input.recordedBy?.trim() ?? "";
   const receiptNumber = input.receiptNumber?.trim() ?? "";
-  const subject = `${ministry} — dues received for ${periodLabel}`;
+  const updated = input.updated === true;
+  const subject = updated
+    ? `${ministry} — dues updated for ${periodLabel}`
+    : `${ministry} — dues received for ${periodLabel}`;
 
   const text = [
     `Dear ${memberName},`,
     "",
-    `Your ${ministry} monthly dues for ${periodLabel} have been recorded.`,
+    updated
+      ? `Your ${ministry} monthly dues for ${periodLabel} have been updated. Here is what the ministry records show:`
+      : `Your ${ministry} monthly dues for ${periodLabel} have been recorded.`,
     "",
     `  Amount received: ${money(amount)}`,
     `  Payment method:  ${method}`,
@@ -338,7 +345,7 @@ export function renderDuesPaymentEmail(
                 <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:${MUTED};">
                   Your monthly dues for
                   <strong style="color:${TEXT};font-weight:600;">${escapeHtml(periodLabel)}</strong>
-                  have been recorded. Here is what the ministry records show:
+                  ${updated ? "have been updated" : "have been recorded"}. Here is what the ministry records show:
                 </p>
                 ${figuresTable([
                   { label: "Amount received", value: escapeHtml(money(amount)), emphasis: true },
@@ -359,9 +366,11 @@ export function renderDuesPaymentEmail(
     text,
     html: renderEmailLayout({
       ministry,
-      tag: "Dues Received",
-      heading: "Dues Received",
-      preheader: `${money(amount)} received for ${periodLabel}.`,
+      tag: updated ? "Dues Updated" : "Dues Received",
+      heading: updated ? "Dues Updated" : "Dues Received",
+      preheader: updated
+        ? `${money(amount)} updated for ${periodLabel}.`
+        : `${money(amount)} received for ${periodLabel}.`,
       subject,
       bodyHtml,
       footerNote: `Sent by Steward on behalf of ${ministry}. Your receipt is kept in the app.`,

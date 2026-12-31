@@ -3,7 +3,16 @@
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { EmailDeliveryEntry } from "./emailDeliveryCore";
+import { normalizeMessageId } from "./emailDeliveryCore";
+
+/** One recipient as handed to Brevo, before true delivery is reported. */
+interface SentEmailEntry {
+  recipient: string;
+  email: string;
+  status: "accepted" | "failed";
+  error?: string;
+  messageId?: string;
+}
 
 /**
  * Email and SMS delivery through Brevo.
@@ -158,7 +167,7 @@ export const deliverMessages = internalAction({
     let smsSent = 0;
     let smsFailed = 0;
     let skipped = 0;
-    const emailEntries: EmailDeliveryEntry[] = [];
+    const emailEntries: SentEmailEntry[] = [];
 
     if (emails.length > 0) {
       if (!emailKey || !fromEmail) {
@@ -202,10 +211,17 @@ export const deliverMessages = internalAction({
             });
             if (response.ok) {
               emailsSent++;
+              const body = (await response.json().catch(() => null)) as
+                | { messageId?: unknown }
+                | null;
+              const messageId = normalizeMessageId(body?.messageId);
               emailEntries.push({
                 recipient: email.toName?.trim() || email.to,
                 email: email.to,
-                status: "delivered",
+                // Brevo accepted the message. Its delivery webhook reports
+                // whether it actually reached the inbox or bounced.
+                status: "accepted",
+                ...(messageId ? { messageId } : {}),
               });
             } else {
               emailFailed++;

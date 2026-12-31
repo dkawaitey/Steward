@@ -123,6 +123,26 @@ const schema = defineSchema(
     })
       .index("by_user", ["userId"])
       .index("by_email", ["email"]),
+
+    // One row per email handed to Brevo, keyed by Brevo's message id. The
+    // audit entry starts as "accepted"; Brevo's delivery webhook updates this
+    // row (and rebuilds its audit entry) when the message is actually
+    // delivered, delayed or refused. Internal bookkeeping: no query returns
+    // these rows directly.
+    emailDeliveries: defineTable({
+      messageId: v.string(),
+      auditId: v.string(),
+      source: v.string(),
+      recipient: v.string(),
+      email: v.string(),
+      status: v.string(),
+      event: v.optional(v.string()),
+      error: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_message", ["messageId"])
+      .index("by_audit", ["auditId"]),
   },
   {
     schemaValidation: false,

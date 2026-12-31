@@ -55,7 +55,9 @@ import {
 } from "./pushCore";
 import {
   emailDeliveryAction,
+  emailEventOutcome,
   formatEmailDeliveryReason,
+  normalizeMessageId,
   summariseEmailDelivery,
   type EmailDeliveryEntry,
 } from "./emailDeliveryCore";
@@ -140,6 +142,7 @@ export const notificationStatus = query({
       return {
         vapidConfigured: false,
         emailConfigured: false,
+        emailWebhookConfigured: false,
         smsConfigured: false,
         totalSubscriptions: 0,
         linkedToMembers: 0,
@@ -154,6 +157,7 @@ export const notificationStatus = query({
     const emailConfigured = !!(
       process.env.BREVO_API_KEY && process.env.BREVO_EMAIL_FROM
     );
+    const emailWebhookConfigured = !!process.env.BREVO_WEBHOOK_SECRET;
     const smsConfigured = !!(
       process.env.BREVO_SMS_API_KEY || process.env.BREVO_API_KEY
     );
@@ -188,6 +192,7 @@ export const notificationStatus = query({
     return {
       vapidConfigured,
       emailConfigured,
+      emailWebhookConfigured,
       smsConfigured,
       totalSubscriptions: subs.length,
       linkedToMembers: linked,
@@ -540,8 +545,8 @@ export const triggerDuesReminder = mutation({
  * never push a message the books do not support.
  */
 export const triggerDuesPayment = mutation({
-  args: { paymentId: v.string() },
-  handler: async (ctx, { paymentId }) => {
+  args: { paymentId: v.string(), updated: v.optional(v.boolean()) },
+  handler: async (ctx, { paymentId, updated }) => {
     const authz = await getUserAuthz(ctx);
     const mayRecordDues = canEditCollection(authz, "dues");
     if (!mayRecordDues && authz.role !== "ordinary") {
@@ -603,9 +608,11 @@ export const triggerDuesPayment = mutation({
         : null;
 
     // Waived, deleted and zero-value payments produce no notice.
+    const kind = updated === true ? "updated" : "recorded";
     const summary = duesPaymentSummary(
       payment as unknown as RecordedDuesPayment,
       receiptNumber,
+      kind,
     );
     if (!summary) return { queued: 0, emails: 0 };
 
@@ -662,6 +669,7 @@ export const triggerDuesPayment = mutation({
           ...(summary.receiptNumber
             ? { receiptNumber: summary.receiptNumber }
             : {}),
+          ...(kind === "updated" ? { updated: true } : {}),
         }),
       });
     }
@@ -673,7 +681,7 @@ export const triggerDuesPayment = mutation({
       // bury the reminders a leader actually reads.
       await ctx.scheduler.runAfter(0, internal.pushNode.deliverPushes, {
         pushes,
-        source: `Dues payment recorded — ${member.name || linkedAddress}`,
+        source: `Dues payment ${kind === "updated" ? "updated" : "recorded"} — ${member.name || linkedAddress}`,
         actorName: actorDisplayName(authz),
         quiet: true,
       });
@@ -682,7 +690,7 @@ export const triggerDuesPayment = mutation({
       await ctx.scheduler.runAfter(0, internal.brevoNode.deliverMessages, {
         emails,
         sms: [],
-        source: `Dues payment recorded — ${member.name || member.id}`,
+        source: `Dues payment ${kind === "updated" ? "updated" : "recorded"} — ${member.name || member.id}`,
         actorName: actorDisplayName(authz),
       });
     }
@@ -881,11 +889,13 @@ export const logDelivery = internalMutation({
 });
 
 /**
- * Record the outcome of an email batch in the audit delivery log.
+ * Record an email batch handed to Brevo in the audit delivery log.
  *
- * Written by `brevoNode.deliverMessages` once the Brevo call has returned, so
- * the entry mirrors the push log: which recipient, which address, and whether
- * Brevo accepted the message. Failures keep the reason Brevo gave.
+ * Written by `brevoNode.deliverMessages` once the Brevo call has returned.
+ * Brevo accepting a message is not delivery, so accepted messages start as
+ * "EMAIL ACCEPTED" and wait for Brevo's webhook to report delivered, delayed
+ * or failed (`applyEmailDeliveryEvent`). Failures Brevo reports at send time
+ * stay failed.
  *
  * SECURITY: `internalMutation` — only the email action schedules it.
  */
@@ -897,8 +907,9 @@ export const logEmailDelivery = internalMutation({
       v.object({
         recipient: v.string(),
         email: v.string(),
-        status: v.union(v.literal("delivered"), v.literal("failed")),
+        status: v.union(v.literal("accepted"), v.literal("failed")),
         error: v.optional(v.string()),
+        messageId: v.optional(v.string()),
       }),
     ),
   },
@@ -908,6 +919,23 @@ export const logEmailDelivery = internalMutation({
     const now = Date.now();
     const counts = summariseEmailDelivery(entries);
     const id = `audit-email-${now}-${Math.random().toString(36).slice(2, 8)}`;
+    const source = args.source.trim() || "Email";
+
+    for (const entry of entries) {
+      const messageId = normalizeMessageId(entry.messageId) ?? "";
+      await ctx.db.insert("emailDeliveries", {
+        messageId,
+        auditId: id,
+        source,
+        recipient: entry.recipient,
+        email: entry.email,
+        status: entry.status,
+        event: entry.status === "accepted" ? "accepted" : "send_failed",
+        ...(entry.error ? { error: entry.error } : {}),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
 
     await ctx.db.insert("records", {
       collection: "audit",
@@ -922,15 +950,103 @@ export const logEmailDelivery = internalMutation({
         recordId: null,
         timestamp: now,
         previous: `${counts.total} email(s)`,
-        next: `${counts.sent} sent · ${counts.failed} failed`,
-        reason: formatEmailDeliveryReason(
-          args.source.trim() || "Email",
-          entries,
-        ),
+        next: `${counts.accepted} accepted · ${counts.failed} failed`,
+        reason: formatEmailDeliveryReason(source, entries),
       },
     });
 
     return { logged: true, id, ...counts };
+  },
+});
+
+/**
+ * Apply a Brevo delivery webhook event to the message it belongs to.
+ *
+ * Brevo posts delivered, deferred and bounce events to the `/brevo-webhook`
+ * route in http.ts. The message id from the send response is matched here, the
+ * recipient row is updated, and its audit entry is rebuilt from every
+ * recipient in the batch so the log reflects true delivery.
+ *
+ * SECURITY: `internalMutation` — only the HTTP webhook route calls it.
+ */
+export const applyEmailDeliveryEvent = internalMutation({
+  args: {
+    messageId: v.string(),
+    event: v.string(),
+    email: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    at: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const messageId = normalizeMessageId(args.messageId);
+    if (!messageId) return { matched: false, applied: false };
+    const delivery = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_message", (q) => q.eq("messageId", messageId))
+      .first();
+    if (!delivery) return { matched: false, applied: false };
+    const outcome = emailEventOutcome(args.event);
+    if (!outcome) return { matched: true, applied: false };
+
+    // Delivered is final; a delayed report never overwrites delivered or a
+    // failed bounce. A delivered event may still correct an earlier failure.
+    if (delivery.status === "delivered") {
+      return { matched: true, applied: false };
+    }
+    if (delivery.status === "failed" && outcome.status !== "delivered") {
+      return { matched: true, applied: false };
+    }
+
+    const now = Date.now();
+    const error =
+      outcome.status === "delivered"
+        ? undefined
+        : `${outcome.label}${args.reason ? ` — ${args.reason.slice(0, 180)}` : ""}`;
+    await ctx.db.patch(delivery._id, {
+      status: outcome.status,
+      event: args.event.slice(0, 60),
+      ...(error !== undefined ? { error } : {}),
+      updatedAt:
+        typeof args.at === "number" && Number.isFinite(args.at)
+          ? args.at
+          : now,
+    });
+
+    // Rebuild the audit entry from every recipient row of the batch.
+    const rows = await ctx.db
+      .query("emailDeliveries")
+      .withIndex("by_audit", (q) => q.eq("auditId", delivery.auditId))
+      .collect();
+    const entries: EmailDeliveryEntry[] = rows.map((row) => ({
+      recipient: row.recipient,
+      email: row.email,
+      status: row.status as EmailDeliveryEntry["status"],
+      ...(row.error ? { error: row.error } : {}),
+    }));
+    const auditRow = await ctx.db
+      .query("records")
+      .withIndex("by_collection_id", (q) =>
+        q.eq("collection", "audit").eq("id", delivery.auditId),
+      )
+      .first();
+    if (auditRow) {
+      const value = (auditRow.value ?? {}) as Record<string, unknown>;
+      const counts = summariseEmailDelivery(entries);
+      await ctx.db.patch(auditRow._id, {
+        value: {
+          ...value,
+          action: emailDeliveryAction(entries),
+          previous: `${counts.total} email(s)`,
+          next: `${counts.delivered} delivered · ${counts.failed} failed · ${counts.deferred} delayed`,
+          reason: formatEmailDeliveryReason(
+            delivery.source.trim() || "Email",
+            entries,
+          ),
+        },
+      });
+    }
+
+    return { matched: true, applied: true, status: outcome.status };
   },
 });
 

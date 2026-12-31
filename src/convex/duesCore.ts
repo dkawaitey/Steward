@@ -496,6 +496,9 @@ export interface DuesPaymentSummary {
   detail: string;
 }
 
+/** Whether the notice is for a newly recorded payment or a correction. */
+export type DuesPaymentNoticeKind = "recorded" | "updated";
+
 /**
  * Build the facts of a recorded dues payment, or null when nothing is sent.
  *
@@ -506,6 +509,7 @@ export interface DuesPaymentSummary {
 export function duesPaymentSummary(
   payment: RecordedDuesPayment,
   receiptNumber: string | null,
+  kind: DuesPaymentNoticeKind = "recorded",
 ): DuesPaymentSummary | null {
   if (payment.deletedAt != null || payment.waived === true) return null;
   const amount =
@@ -533,6 +537,7 @@ export function duesPaymentSummary(
     .filter(Boolean)
     .join(" · ");
 
+  const heading = kind === "updated" ? "Dues updated" : "Dues received";
   return {
     amount,
     period,
@@ -540,7 +545,7 @@ export function duesPaymentSummary(
     method,
     recordedBy,
     receiptNumber,
-    title: period ? `Dues received · ${periodLabel(period)}` : "Dues received",
+    title: period ? `${heading} · ${periodLabel(period)}` : heading,
     detail,
   };
 }
@@ -559,9 +564,10 @@ export function duesPaymentNotice(
   member: MemberRecord,
   payment: RecordedDuesPayment,
   receiptNumber: string | null,
+  kind: DuesPaymentNoticeKind = "recorded",
 ): DuesPaymentNotice | null {
   if (member.deletedAt) return null;
-  const summary = duesPaymentSummary(payment, receiptNumber);
+  const summary = duesPaymentSummary(payment, receiptNumber, kind);
   if (!summary) return null;
 
   const address = member.accountLinkedEmail?.trim().toLowerCase();

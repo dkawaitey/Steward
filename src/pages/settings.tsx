@@ -819,6 +819,14 @@ export default function SettingsPage() {
                   )}
                 </span>
                 <span>
+                  Email delivery webhook:{" "}
+                  {pushStatus.emailWebhookConfigured ? (
+                    <span className="text-income">configured</span>
+                  ) : (
+                    <span className="text-muted-foreground">not configured</span>
+                  )}
+                </span>
+                <span>
                   SMS: {pushStatus.smsConfigured ? (
                     <span className="text-income">configured</span>
                   ) : (

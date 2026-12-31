@@ -168,7 +168,7 @@ export function getPushPermission(): NotificationPermission | "unsupported" {
 }
 
 /**
- * Tell a member their dues payment was recorded.
+ * Tell a member their dues payment was recorded or corrected.
  *
  * Called by whoever took the cash, right after the payment is saved. Best
  * effort on purpose: the money is already booked, so a delivery problem must
@@ -182,10 +182,12 @@ export interface DuesPaymentNoticeResult {
 
 export async function notifyDuesPaymentRecorded(
   paymentId: string,
+  updated = false,
 ): Promise<DuesPaymentNoticeResult> {
   try {
     const result = await convex.mutation(api.push.triggerDuesPayment, {
       paymentId,
+      ...(updated ? { updated: true } : {}),
     });
     return { devices: result?.queued ?? 0, emails: result?.emails ?? 0 };
   } catch (error) {

@@ -57,6 +57,16 @@ describe("duesPaymentNotice", () => {
     });
   });
 
+  it("labels a corrected payment as updated", () => {
+    expect(
+      duesPaymentNotice(member(), payment(), "RCP-0007", "updated"),
+    ).toEqual({
+      address: "ama@example.com",
+      title: "Dues updated · March 2026",
+      body: "GHS 10.00 · Mobile Money · recorded by Kofi · receipt RCP-0007",
+    });
+  });
+
   it("normalises the linked address", () => {
     expect(
       duesPaymentNotice(

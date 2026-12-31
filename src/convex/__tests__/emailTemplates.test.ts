@@ -11,6 +11,7 @@ import { describe, expect, it } from "bun:test";
 import {
   escapeHtml,
   renderDuesChangedEmail,
+  renderDuesPaymentEmail,
   renderDuesReminderEmail,
   renderSubmissionEmail,
 } from "../emailTemplates";
@@ -78,6 +79,26 @@ describe("renderDuesReminderEmail", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;img src=x");
+  });
+});
+
+describe("renderDuesPaymentEmail", () => {
+  const input = {
+    memberName: "Ama",
+    ministry: "Gethsemane Youth Ministry",
+    periodLabel: "March 2026",
+    amount: 1000,
+    method: "Cash",
+  };
+
+  it("marks a corrected payment as updated", () => {
+    const { subject, text, html } = renderDuesPaymentEmail({
+      ...input,
+      updated: true,
+    });
+    expect(subject).toContain("dues updated");
+    expect(text).toContain("have been updated");
+    expect(html).toContain("have been updated");
   });
 });
 

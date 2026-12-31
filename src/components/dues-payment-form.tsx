@@ -136,6 +136,16 @@ export function DuesPaymentForm({
     ).length;
   }, [selectedMember, payments, period]);
 
+  const notifiedBy = (notified: { devices: number; emails: number }) =>
+    [
+      notified.devices > 0
+        ? `${notified.devices} device${notified.devices === 1 ? "" : "s"}`
+        : null,
+      notified.emails > 0
+        ? `${notified.emails} email${notified.emails === 1 ? "" : "s"}`
+        : null,
+    ].filter((part): part is string => part !== null);
+
   const handleSave = async () => {
     const amount = parseCedis(amountPaid);
     if (!waived && amount <= 0) {
@@ -156,8 +166,15 @@ export function DuesPaymentForm({
           { amountPaid: amount, method, paidAt, notes, waived },
           actor,
         );
+        // The member hears about the corrected figures too, with the same
+        // receipt detail the recording notice carried.
+        const notified = await notifyDuesPaymentRecorded(payment.id, true);
+        const notifiedParts = notifiedBy(notified);
         toast.success("Payment corrected", {
-          description: "The change is recorded in the audit log.",
+          description:
+            notifiedParts.length > 0
+              ? `The change is recorded in the audit log, and the member was notified by ${notifiedParts.join(" and ")}.`
+              : "The change is recorded in the audit log.",
         });
       } else {
         const record = await createDuesPayment(
@@ -176,14 +193,7 @@ export function DuesPaymentForm({
         );
         // The member's own devices and email hear about it, with the receipt detail.
         const notified = await notifyDuesPaymentRecorded(record.id);
-        const notifiedParts = [
-          notified.devices > 0
-            ? `${notified.devices} device${notified.devices === 1 ? "" : "s"}`
-            : null,
-          notified.emails > 0
-            ? `${notified.emails} email${notified.emails === 1 ? "" : "s"}`
-            : null,
-        ].filter((part): part is string => part !== null);
+        const notifiedParts = notifiedBy(notified);
         toast.success("Payment recorded", {
           description:
             notifiedParts.length > 0
